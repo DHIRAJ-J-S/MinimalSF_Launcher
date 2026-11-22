@@ -218,4 +218,5 @@
     <string name="important">important</string>
     <string name="close_tip">[✕ close]</string>
     <string name="action_needs_root">%1$s · needs root</string>
+    <string name="action_needs_shizuku">%1$s · needs Shizuku</string>
 </resources>

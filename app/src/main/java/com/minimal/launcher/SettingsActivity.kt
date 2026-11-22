@@ -530,7 +530,12 @@ class SettingsActivity : AppCompatActivity() {
         val actions = plugin.filter { it.kind == Extended.TOGGLE && it.id.startsWith("action_") }.map { a ->
             val id = a.id.removePrefix("action_")
             // The plugin only offers what it can run now (clear cache needs root, the rest Shizuku or root)
-            val label = a.label.removePrefix("extended · ").let { if (id in usable) it else str(R.string.action_needs_root, it) }
+            val label = a.label.removePrefix("extended · ").let { when {
+                id in usable -> it
+                // Clear cache needs root even with Shizuku; the rest need Shizuku (or root)
+                id == "clear_cache" -> str(R.string.action_needs_root, it)
+                else -> str(R.string.action_needs_shizuku, it)
+            } }
             MinimalDialog.MenuRow(label, drawable = a.icon,
                 isOn = { state[a.id] ?: true }, inMain = { state["main_$id"] ?: false },
                 onMain = { flip("main_$id") }) { flip(a.id) }

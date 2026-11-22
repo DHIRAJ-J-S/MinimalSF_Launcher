@@ -720,14 +720,16 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         var dim = Prefs.wallpaperDim(this)
         // Dark theme: white text, so a light wallpaper needs a stronger black layer. Light theme: a white layer,
         // kept lighter so the picture isn't washed out; the text gets a white glow instead
-        if (Theme.light) dim = dim * 55 / 100
+        // White over a dark picture turns grey, so the bands behind the text need much more of it to read;
+        // the middle is kept very light instead (below)
+        if (Theme.light) dim = max(dim + 25, 85L).coerceAtMost(92L)
         else if (wallpaperLight) dim = max(dim, Prefs.LIGHT_MIN_DIM)
         val full = Color.argb((dim * 255 / 100).toInt(), Color.red(Theme.bg), Color.red(Theme.bg), Color.red(Theme.bg))
         val idle = !showingAllApps && searchInput.text.isNullOrEmpty()
         rootLayout.background = if (Prefs.wallpaperGradient(this) && idle) {
             // Header (clock, date) and footer (search, music, todo, buttons) keep the full dim
             val fullA = dim * 255 / 100f
-            KeyboardAwareDim(fullA, fullA * if (Theme.light) 0.2f else 0.35f).also { syncDim(it) }
+            KeyboardAwareDim(fullA, fullA * if (Theme.light) 0.15f else 0.35f).also { syncDim(it) }
         } else android.graphics.drawable.ColorDrawable(full)
     }
 
