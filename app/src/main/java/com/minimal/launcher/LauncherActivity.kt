@@ -3,8 +3,12 @@ package com.minimal.launcher
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
@@ -31,8 +35,10 @@ import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -68,6 +74,22 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var dateText: TextView
     private lateinit var searchInput: EditText
     private lateinit var clearBtn: View
+    private lateinit var searchModeBtn: ImageView
+    private lateinit var searchCursorHint: View
+    private var searchMode = SearchMode.APPS
+    private var wasKeyguardLocked = false
+    /** True while a WEB/GEMINI launch is in flight; suppresses APPS reset + auto-launch. */
+    private var externalHandoff = false
+    private var pendingResetToApps = false
+    /** True for the duration of submitSearch, so a lifecycle reset cannot run before arm+handoff. */
+    private var submittingSearch = false
+    /** One unlock reset per keyguard dismiss; a late USER_PRESENT must not wipe a GEMINI switch. */
+    private var unlockResetApplied = false
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_USER_PRESENT) requestUnlockReset("user_present")
+        }
+    }
     private lateinit var screenTimeText: TextView
     private lateinit var searchTopSlot: FrameLayout
     private lateinit var searchBottomSlot: FrameLayout
@@ -102,6 +124,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var todoInput: EditText
     private lateinit var todoCount: TextView
     private lateinit var todoUndo: TextView
+    private lateinit var todoHeader: View
+    private lateinit var todoBody: View
+    private lateinit var todoChevron: android.widget.ImageView
     private lateinit var appListFrame: View
     private lateinit var scrubber: AlphabetScrubber
     private var todos = mutableListOf<TodoItem>()
@@ -110,6 +135,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var adapter: AppAdapter
     private val handler = Handler(Looper.getMainLooper())
     private var autoLaunchRunnable: Runnable? = null
+    private var launchWatchdog: Runnable? = null
+    private var launchRetryUsed = false
+    private var activityStopped = false
+    private var ignoreSearchText = false
     private var showingAllApps = false
     private var keepAllAppsOpen = false
     private var launchCooldown = false
@@ -190,6 +219,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         searchBottomSlot = findViewById(R.id.searchBottomSlot)
         searchInput = findViewById(R.id.searchInput)
         clearBtn = findViewById(R.id.clearBtn)
+        searchModeBtn = findViewById(R.id.searchModeBtn)
+        searchCursorHint = findViewById(R.id.searchCursorHint)
         screenTimeText = findViewById(R.id.screenTimeText)
         appList = findViewById(R.id.appList)
         noMatch = findViewById(R.id.noMatch)
@@ -209,6 +240,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         todoInput = findViewById(R.id.todoInput)
         todoCount = findViewById(R.id.todoCount)
         todoUndo = findViewById(R.id.todoUndo)
+        todoHeader = findViewById(R.id.todoHeader)
+        todoBody = findViewById(R.id.todoBody)
+        todoChevron = findViewById(R.id.todoChevron)
         appListFrame = findViewById(R.id.appListFrame)
         scrubber = findViewById(R.id.alphabetScrubber)
         scrubber.onJump = { pos -> (appList.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(pos, 0) }
@@ -222,6 +256,12 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         todoInput.setOnFocusChangeListener { _, _ -> updateCompact() }
 
         autoLaunchIcon.colorFilter = AppAdapter.GRAYSCALE
+        autoLaunchBar.setOnClickListener {
+            val app = bestMatch ?: return@setOnClickListener
+            launchCooldown = false
+            launchRetryUsed = false
+            launchApp(app, autoLaunchIcon)
+        }
         findViewById<View>(R.id.musicTipClose).setOnClickListener { dismissMusicTip() }
 
         clockText.setOnClickListener { openClock() }
@@ -255,21 +295,46 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         appList.setHasFixedSize(true)
 
         searchInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            private var before = ""
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                if (!ignoreSearchText) before = s?.toString().orEmpty()
+            }
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { filterApps(s.toString()) }
+            override fun afterTextChanged(s: Editable?) {
+                // Programmatic updates (mode reset / clear) must not auto-launch or submit.
+                if (ignoreSearchText) return
+                val now = s?.toString().orEmpty()
+                // A late IME event after a GEMINI/WEB submit must never auto-launch an app.
+                filterApps(now, allowAutoLaunch = shouldAllowAutoLaunch())
+            }
         })
-        // Enter / "go" launches the top result
+        searchInput.setOnFocusChangeListener { _, _ -> updateSearchVisibility() }
+        // Enter / "go": apps mode launches the top result; web / gemini wait for this submit
         searchInput.setOnEditorActionListener { _, actionId, event ->
+            if (ignoreSearchText) return@setOnEditorActionListener true
             val hardwareEnter = event?.keyCode == KeyEvent.KEYCODE_ENTER
             val enter = actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
                 (hardwareEnter && event?.action == KeyEvent.ACTION_DOWN)
-            if (enter) bestMatch?.let { launchApp(it, if (results == Results.AUTO) autoLaunchIcon else null) }
+            if (enter) {
+                // Commit a still-composing IME character (often a single Turkish letter) before reading the query.
+                searchInput.editableText?.let { BaseInputConnection.removeComposingSpans(it) }
+                submitSearch(searchInput.text.toString())
+            }
             // Also swallow Enter's key-up: unhandled, Android moves focus down to the results list.
             // It lands here after a hardware Enter in the todo box, which moves focus to search.
             enter || hardwareEnter
         }
-        clearBtn.setOnClickListener { searchInput.text.clear(); searchInput.requestFocus() }
+        clearBtn.setOnClickListener {
+            clearSearchQuery()
+            searchInput.requestFocus()
+        }
+        searchModeBtn.setOnClickListener { cycleSearchMode() }
+        searchModeBtn.setOnLongClickListener {
+            try {
+                startActivity(Intent.createChooser(DebugLog.shareIntent(), "debug log"))
+            } catch (_: Exception) {}
+            true
+        }
 
         todos = TodoStore.load(this)
         todoAdapter = InlineTodoAdapter()
@@ -289,6 +354,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             }
         }
         findViewById<View>(R.id.addTodoBtn).setOnClickListener { addTodo() }
+        todoHeader.setOnClickListener { toggleTodoCollapsed() }
+        applyTodoCollapsed()
         screenTimeText.setOnClickListener { onScreenTimeClick() }
         settingsBtn.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -324,11 +391,12 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Home screen: back only closes things, never leaves
+                // Home screen: back only closes things, never leaves. Then restore APPS mode.
                 when {
                     showingAllApps -> closeAllApps()
-                    searchInput.text.isNotEmpty() -> searchInput.text.clear()
+                    searchInput.text.isNotEmpty() -> clearSearchQuery()
                 }
+                resetSearchModeToApps()
             }
         })
 
@@ -336,7 +404,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         AppRepository.addListener(appsListener)
         AppRepository.init(this)
 
+        wasKeyguardLocked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+        )
+
         applyUi()
+        applySearchModeIcon()
+        expandModeButtonHitArea()
         updateClock()
     }
 
@@ -344,6 +420,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         Prefs.unregisterListener(this, prefsListener)
         watchWallpaperColours(false)
         AppRepository.removeListener(appsListener)
+        try { unregisterReceiver(unlockReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -353,7 +430,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         // Refresh whatever is on screen. Only auto-launch if the user is actively on the home screen
         // (e.g. typed before the first load finished), not because a package changed in the background.
         if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
-        else filterApps(searchInput.text.toString(), allowAutoLaunch = hasWindowFocus())
+        else filterApps(
+            searchInput.text.toString(),
+            allowAutoLaunch = shouldAllowAutoLaunch()
+        )
 
         if (Prefs.isFirstLaunch(this)) { Prefs.setFirstLaunchDone(this); showFirstLaunchSetup() }
     }
@@ -409,8 +489,12 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // Home pressed while already home
-        resetHomeState()
+        // Home pressed while already home: default to APPS, clear query, no auto-launch.
+        // Don't interrupt a WEB/GEMINI submit that is still arming / handing off.
+        if (!submittingSearch) {
+            resetSearchModeToApps()
+            resetHomeState()
+        }
         // Already home with the keyboard closed (e.g. with back): home brings it back. Coming from
         // another app, the window isn't focused yet and onWindowFocusChanged shows it instead.
         if (!Prefs.autoKeyboard(this)) hideKeyboard()
@@ -466,12 +550,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         }
         // There's less height in landscape
         (clockText.layoutParams as ViewGroup.MarginLayoutParams).topMargin = dp(if (land) 16f else 32f).toInt()
+        if (::appList.isInitialized) applySearchResultsGap()
         focused?.requestFocus()
     }
 
     private fun resetHomeState() {
         cancelAutoLaunch()
+        cancelLaunchWatchdog()
         launchCooldown = false
+        launchRetryUsed = false
         // Otherwise the keyboard stays closed on return and typing goes into the todo box
         if (todoInput.hasFocus()) searchInput.requestFocus()
         if (keepAllAppsOpen) {
@@ -479,7 +566,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             keepAllAppsOpen = false
             if (showingAllApps) return
         }
-        if (showingAllApps) closeAllApps() else if (searchInput.text.isNotEmpty()) searchInput.text.clear()
+        if (showingAllApps) closeAllApps()
+        else if (::searchInput.isInitialized && searchInput.text.isNotEmpty()) clearSearchQuery(cancelLaunch = false)
         else showResults(Results.IDLE)
     }
 
@@ -608,7 +696,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
      * typing still goes into it and tapping where it is still opens the keyboard.
      */
     private fun updateSearchVisibility() {
-        searchInput.alpha = if (Prefs.hideEmptySearch(this) && searchInput.text.isNullOrEmpty()) 0f else 1f
+        // Never draw a box / outline / fill on the field: only typed text, the caret, and the icon.
+        // hide-empty still hides the letters while the field is empty and unfocused; the mode icon
+        // and the unfocused underline stay visible so the slot can be found.
+        searchInput.background = null
+        searchInput.hint = ""
+        searchInput.alpha = if (Prefs.hideEmptySearch(this) &&
+            searchInput.text.isNullOrEmpty() && !searchInput.hasFocus()) 0f else 1f
+        searchInput.isCursorVisible = searchInput.hasFocus()
+        searchCursorHint.setBackgroundColor(Theme.fg)
+        searchCursorHint.visibility = if (!searchInput.hasFocus()) View.VISIBLE else View.INVISIBLE
+        applySearchModeIcon()
     }
 
     private fun applyUi() {
@@ -626,6 +724,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
         // The floating keyboard side may have changed
         ViewCompat.requestApplyInsets(rootLayout)
+        updateSearchVisibility()
+        applySearchModeIcon()
     }
 
     /** settings > home screen > hide status bar. A swipe from the top edge still shows it for a moment. */
@@ -811,21 +911,43 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         // Move the search views into the right slot (works in both directions)
         if (searchInput.parent !== target) {
             val hadFocus = searchInput.hasFocus()
-            (searchInput.parent as? ViewGroup)?.removeView(searchInput)
-            (clearBtn.parent as? ViewGroup)?.removeView(clearBtn)
+            listOf(searchInput, searchCursorHint, clearBtn, searchModeBtn).forEach { v ->
+                (v.parent as? ViewGroup)?.removeView(v)
+            }
             target.addView(searchInput)
+            target.addView(searchCursorHint)
             target.addView(clearBtn)
+            target.addView(searchModeBtn)
             if (hadFocus) searchInput.requestFocus()
         }
         target.visibility = View.VISIBLE
         other.visibility = View.GONE
+        applySearchResultsGap()
+        expandModeButtonHitArea()
+    }
+
+    private fun applySearchResultsGap() {
+        if (!::appList.isInitialized) return
+        val defaultTop = dp(4f).toInt()
+        val atBottom = Prefs.searchAtBottom(this)
+        val gap = dp(8f).toInt()
+        val top = if (atBottom) defaultTop else defaultTop
+        val bottom = if (atBottom) gap else appList.paddingBottom
+        appList.setPadding(appList.paddingLeft, top, appList.paddingRight, bottom)
+        if (::resultsGroup.isInitialized) {
+            val lp = resultsGroup.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null && lp.topMargin != 0) {
+                lp.topMargin = 0
+                resultsGroup.layoutParams = lp
+            }
+        }
     }
 
     private fun applyFont() {
         val tf = FontManager.getTypeface(this)
         val m = FontManager.sizeMultiplier(this)
 
-        FontManager.applyTo(rootLayout, tf, m, skip = setOf(clockText))
+        FontManager.applyTo(rootLayout, tf, m, skip = setOf(clockText, todoChevron))
         clockText.typeface = Typeface.create(tf, Typeface.BOLD)
         fitClock()
 
@@ -845,30 +967,77 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         Theme.update(this)
         if (uiDirty || wasLight != Theme.light) applyUi()
         applyExtended()
+        // Unlock (lock screen dismissed): return to apps mode, but never mid GEMINI/WEB submit.
+        // Also handled via USER_PRESENT; only one reset is applied per dismiss.
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (locked) unlockResetApplied = false
+        if (wasKeyguardLocked && !locked) requestUnlockReset("onResume")
+        wasKeyguardLocked = locked
 
         handler.removeCallbacks(clockRunnable); handler.post(clockRunnable)
         handler.removeCallbacks(ramRunnable)
         if (Prefs.showRam(this)) handler.post(ramRunnable)
+        val returningFromStop = activityStopped
+        activityStopped = false
+        if (submittingSearch) {
+            // submitSearch is still arming / starting the target; don't reset yet.
+        } else if (externalHandoff || pendingResetToApps) {
+            // Back from a web/gemini handoff: apply the deferred APPS reset and never auto-launch.
+            externalHandoff = false
+            applyResetToApps()
+        } else if (returningFromStop) {
+            // Real return from another app (settings, recents, an opened app).
+            applyResetToApps()
+        }
+        // If we were paused (dialog / IME) mid auto-launch, the timer was cancelled. Resume it
+        // or the watchdog will reset a stuck "auto-launching…" state.
+        if (shouldAllowAutoLaunch() &&
+            results == Results.AUTO && bestMatch != null &&
+            searchInput.text.toString().isNotBlank() && !launchCooldown && autoLaunchRunnable == null) {
+            scheduleAutoLaunch(bestMatch!!)
+        }
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(clockRunnable)
         handler.removeCallbacks(ramRunnable)
+        // Don't launch an app after the user has left this screen; the AUTO UI is kept so
+        // onResume can reschedule, and the watchdog still clears a stuck state.
         cancelAutoLaunch()
+        // Keyguard may cover us without a later onResume-while-locked; remember we were locked
+        // so the unlock reset still runs, and a late USER_PRESENT is not treated as a new dismiss.
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            wasKeyguardLocked = true
+            unlockResetApplied = false
+        }
     }
 
     // Start/stop, not resume/pause: the home screen is still visible while paused (an app opening over
     // it, a dialog-style activity), and the bar would read "no music playing" during that
     override fun onStart() {
         super.onStart()
+        activityStopped = false
         startMusic()
     }
 
     override fun onStop() {
         super.onStop()
+        activityStopped = true
         stopMusic()
-        // Reset while hidden, so returning home shows a clean screen without a visible flicker
+        if (isChangingConfigurations) {
+            // Keep mode; rotation must not drop a pending GEMINI/WEB compose or handoff.
+        } else if (submittingSearch) {
+            // startActivity may stop us before openGemini/openWeb returns and beginExternalHandoff
+            // runs. Do not reset mode/query until arm + handoff have finished.
+            pendingResetToApps = true
+        } else if (externalHandoff || pendingResetToApps) {
+            // After a successful WEB/GEMINI submit: arm already ran; apply APPS reset while hidden (v7).
+            externalHandoff = false
+            applyResetToApps()
+        }
+        // Query/list cleanup while hidden. Mode is left alone unless a handoff just completed;
+        // a real return from another app resets mode in onResume.
         resetHomeState()
     }
 
@@ -1151,6 +1320,19 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun updateTodoCount() {
         todoCount.visibility = if (todoUndo.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         todoCount.text = todos.count { !it.done }.let { if (it > 0) "$it" else "" }
+    }
+
+    private fun toggleTodoCollapsed() {
+        Prefs.setTodoCollapsed(this, !Prefs.todoCollapsed(this))
+        applyTodoCollapsed()
+    }
+
+    private fun applyTodoCollapsed() {
+        if (!::todoBody.isInitialized) return
+        val collapsed = Prefs.todoCollapsed(this)
+        todoBody.visibility = if (collapsed) View.GONE else View.VISIBLE
+        todoChevron.rotation = if (collapsed) -90f else 0f
+        todoHeader.contentDescription = getString(if (collapsed) R.string.expand_todo else R.string.collapse_todo)
     }
 
     inner class InlineTodoAdapter : RecyclerView.Adapter<InlineTodoAdapter.VH>() {
@@ -1547,14 +1729,23 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun rowIcon(position: Int) = (appList.findViewHolderForAdapterPosition(position) as? AppAdapter.VH)?.icon
 
     private fun filterApps(raw: String, allowAutoLaunch: Boolean = true) {
+        val canAuto = allowAutoLaunch && shouldAllowAutoLaunch()
         cancelAutoLaunch()
         val q = raw.trim().lowercase()
         updateCompact()
-        clearBtn.visibility = if (raw.isNotEmpty()) View.VISIBLE else View.GONE
+        updateClearButton()
         updateSearchVisibility()
 
         if (q.isNotEmpty() && showingAllApps) setAllAppsMode(false)
         updateWallpaperDim()
+        // App results and single-match auto-launch only belong to apps mode; web / gemini wait for IME submit
+        if (searchMode != SearchMode.APPS) {
+            bestMatch = null
+            if (q.isEmpty() && showingAllApps) {
+                adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber()
+            } else if (!showingAllApps) showResults(Results.IDLE)
+            return
+        }
         if (q.isEmpty()) {
             bestMatch = null
             if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
@@ -1569,7 +1760,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         // Exact keyword wins outright (an app's, or a saved shortcut's)
         val keywordMatch = apps.firstOrNull { it.key !in hidden && keywords[it.key] == q }
             ?: SearchShortcuts.saved(this).firstOrNull { it.key !in hidden && it.packageName !in hidden && keywords[it.key] == q }
-        if (keywordMatch != null) { showAutoLaunch(keywordMatch, allowAutoLaunch); return }
+        if (keywordMatch != null) { showSingleOrAuto(keywordMatch, canAuto, q, hidden); return }
 
         val (appMatches, shortcutMatches) = searchSplit(q, hidden, keywords)
         val matches = appMatches + shortcutMatches
@@ -1584,7 +1775,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 bestMatch = target
                 adapter.update(results, base, hidden)
                 showResults(Results.LIST)
-                if (allowAutoLaunch) launchApp(target, rowIcon(q.last() - '1'))
+                if (canAuto) launchApp(target, rowIcon(q.last() - '1'))
                 return
             }
         }
@@ -1593,7 +1784,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         val auto = if (Prefs.autoLaunchSingle(this)) autoLaunchTarget(appMatches, shortcutMatches) else null
         when {
             matches.isEmpty() -> { bestMatch = null; showResults(Results.NO_MATCH) }
-            auto != null -> showAutoLaunch(auto, allowAutoLaunch)
+            auto != null -> showSingleOrAuto(auto, canAuto, q, hidden)
             else -> {
                 bestMatch = matches[0]
                 adapter.update(matches, q, hidden)
@@ -1603,12 +1794,30 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         }
     }
 
-    private fun showAutoLaunch(app: AppInfo, allowAutoLaunch: Boolean) {
+    /**
+     * Keyboard single-match: the "auto-launching…" countdown. Callers
+     * with allowAutoLaunch=false must only show a tappable row — never the
+     * countdown, and never the 1.5s watchdog, which would launch without Enter.
+     */
+    private fun showSingleOrAuto(app: AppInfo, allowAutoLaunch: Boolean, q: String, hidden: Set<String>) {
+        if (allowAutoLaunch) {
+            showAutoLaunch(app)
+        } else {
+            bestMatch = app
+            adapter.update(listOf(app), q, hidden)
+            appList.scrollToPosition(0)
+            showResults(Results.LIST)
+        }
+    }
+
+    private fun showAutoLaunch(app: AppInfo, allowAutoLaunch: Boolean = true) {
         bestMatch = app
         autoLaunchIcon.setImageDrawable(app.icon)
         autoLaunchName.text = app.label
         showResults(Results.AUTO)
-        if (allowAutoLaunch && !launchCooldown) scheduleAutoLaunch(app)
+        val canAuto = allowAutoLaunch && shouldAllowAutoLaunch()
+        if (canAuto && !launchCooldown) scheduleAutoLaunch(app)
+        else if (canAuto) armLaunchWatchdog()
     }
 
     private fun showResults(state: Results) {
@@ -1629,13 +1838,52 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         val r = Runnable { launchApp(app, autoLaunchIcon) }
         autoLaunchRunnable = r
         handler.postDelayed(r, Prefs.autoDelay(this))
+        armLaunchWatchdog()
     }
 
     private fun cancelAutoLaunch() { autoLaunchRunnable?.let { handler.removeCallbacks(it) }; autoLaunchRunnable = null }
 
+    private fun cancelLaunchWatchdog() {
+        launchWatchdog?.let { handler.removeCallbacks(it) }
+        launchWatchdog = null
+    }
+
+    /**
+     * If we are still on this screen 1.5s after an auto-launch was shown or attempted, the
+     * launch didn't take (cancelled, failed silently, or blocked by [launchCooldown]). Retry
+     * once, then drop the stuck "auto-launching…" state back to a tappable result.
+     */
+    private fun armLaunchWatchdog() {
+        cancelLaunchWatchdog()
+        val r = Runnable {
+            if (isDestroyed || isFinishing || activityStopped) return@Runnable
+            if (results != Results.AUTO) return@Runnable
+            val app = bestMatch ?: return@Runnable
+            if (!launchRetryUsed) {
+                launchRetryUsed = true
+                launchCooldown = false
+                DebugLog.add("launch", "watchdog retry '${app.label}'")
+                launchApp(app, autoLaunchIcon)
+                return@Runnable
+            }
+            DebugLog.add("launch", "watchdog reset stuck auto-launch '${app.label}'")
+            launchCooldown = false
+            cancelLaunchWatchdog()
+            val hidden = Prefs.getHiddenApps(this)
+            adapter.update(listOf(app), searchInput.text.toString().trim().lowercase(), hidden)
+            showResults(Results.LIST)
+        }
+        launchWatchdog = r
+        handler.postDelayed(r, 1500)
+    }
+
     private fun launchApp(app: AppInfo, source: View? = null) {
         cancelAutoLaunch()
-        if (launchCooldown) return
+        if (launchCooldown) {
+            DebugLog.add("launch", "blocked by cooldown '${app.label}' — arm watchdog")
+            armLaunchWatchdog()
+            return
+        }
         // Our own entry in the list, shown when the settings button is hidden
         if (app.packageName == packageName) { startActivity(Intent(this, SettingsActivity::class.java)); return }
         keepAllAppsOpen = false
@@ -1645,9 +1893,11 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 launchCooldown = false
                 val msg = if (AppShortcuts.available(this)) str(R.string.shortcut_no_longer_available) else str(R.string.set_minimalsf_as_your_home)
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                armLaunchWatchdog()
                 return
             }
             handler.postDelayed({ launchCooldown = false }, 600)
+            armLaunchWatchdog()
             return
         }
         // Reveal the app from the icon that was tapped
@@ -1660,13 +1910,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         try {
             // Opens this exact icon, in its own profile (a package's launch intent can only reach one icon)
             getSystemService(LauncherApps::class.java).startMainActivity(app.component, app.user, null, opts)
-        } catch (_: Exception) {
+            DebugLog.add("launch", "startMainActivity '${app.label}' ${app.packageName}")
+        } catch (e: Exception) {
             launchCooldown = false
+            DebugLog.add("launch", "failed '${app.label}': ${e.javaClass.simpleName} ${e.message}")
             Toast.makeText(this, str(R.string.can_t_open, app.label), Toast.LENGTH_SHORT).show()
             AppRepository.reload(this)
+            armLaunchWatchdog()
             return
         }
         handler.postDelayed({ launchCooldown = false }, 600)
+        armLaunchWatchdog()
     }
 
     // --- All apps ---
@@ -1714,6 +1968,194 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             autoLaunchBar.visibility = View.GONE
             homeTipView.visibility = View.GONE
             cancelAutoLaunch()
+        }
+    }
+
+    // --- Search mode (apps / web / gemini) ---
+
+    private fun setSearchMode(mode: SearchMode) {
+        searchMode = mode
+        applySearchModeIcon()
+        filterApps(searchInput.text.toString(), allowAutoLaunch = false)
+        showKeyboard()
+    }
+
+    /**
+     * Return to APPS mode and clear the query. While a web/gemini submit or handoff is
+     * in flight the mode change is deferred — including an unlock reset — so the unlock
+     * path cannot race with arming GeminiAutoSend or leave a leftover query in APPS mode.
+     */
+    private fun resetSearchModeToApps(fromUnlock: Boolean = false) {
+        val why = if (fromUnlock) " (unlock)" else ""
+        if (submittingSearch) {
+            pendingResetToApps = true
+            DebugLog.add("mode", "defer APPS reset until submit/handoff finishes$why")
+            return
+        }
+        if (externalHandoff) {
+            pendingResetToApps = true
+            clearSearchQuery()
+            DebugLog.add("mode", "defer APPS reset during handoff$why")
+            return
+        }
+        applyResetToApps()
+    }
+
+    /**
+     * Unlock always returns to APPS, but only once per keyguard dismiss, and never
+     * while a GEMINI/WEB submit is arming or handing off.
+     */
+    private fun requestUnlockReset(reason: String) {
+        if (unlockResetApplied) {
+            DebugLog.add("mode", "unlock reset already applied, skip $reason")
+            return
+        }
+        if (submittingSearch || externalHandoff) {
+            pendingResetToApps = true
+            DebugLog.add("mode", "defer unlock reset ($reason) until submit/handoff finishes")
+            return
+        }
+        unlockResetApplied = true
+        resetSearchModeToApps(fromUnlock = true)
+        DebugLog.add("mode", "unlock reset applied ($reason)")
+    }
+
+    /** Auto-launch is APPS-only and must never run during or after a WEB/GEMINI handoff. */
+    private fun shouldAllowAutoLaunch(): Boolean =
+        searchMode == SearchMode.APPS &&
+            !submittingSearch && !externalHandoff && !pendingResetToApps &&
+            !activityStopped && hasWindowFocus()
+
+    private fun applyResetToApps() {
+        pendingResetToApps = false
+        searchMode = SearchMode.APPS
+        applySearchModeIcon()
+        clearSearchQuery()
+    }
+
+    /** Clear the search field without firing TextWatcher auto-launch. */
+    private fun clearSearchQuery(cancelLaunch: Boolean = true) {
+        if (cancelLaunch) {
+            cancelAutoLaunch()
+            cancelLaunchWatchdog()
+        }
+        if (!::searchInput.isInitialized) return
+        ignoreSearchText = true
+        try {
+            if (searchInput.text.isNotEmpty()) searchInput.setText("")
+        } finally {
+            ignoreSearchText = false
+        }
+        filterApps("", allowAutoLaunch = false)
+        updateClearButton()
+    }
+
+    private fun beginExternalHandoff() {
+        externalHandoff = true
+        pendingResetToApps = true
+        clearSearchQuery()
+        DebugLog.add("mode", "handoff started; query cleared, APPS reset deferred")
+        // If startActivity already stopped us, apply the APPS reset now (still hidden).
+        if (activityStopped && !submittingSearch) {
+            externalHandoff = false
+            applyResetToApps()
+        }
+    }
+
+    private fun cycleSearchMode() {
+        val next = when (searchMode) {
+            SearchMode.APPS -> SearchMode.WEB
+            SearchMode.WEB -> SearchMode.GEMINI
+            SearchMode.GEMINI -> SearchMode.APPS
+        }
+        setSearchMode(next)
+    }
+
+    private fun applySearchModeIcon() {
+        if (!::searchModeBtn.isInitialized) return
+        val (icon, desc) = when (searchMode) {
+            SearchMode.APPS -> R.drawable.ic_grid to R.string.search_mode_apps
+            SearchMode.WEB -> R.drawable.ic_mode_web to R.string.search_mode_web
+            SearchMode.GEMINI -> R.drawable.ic_mode_gemini to R.string.search_mode_gemini
+        }
+        searchModeBtn.setImageResource(icon)
+        searchModeBtn.contentDescription = getString(desc)
+        val fg = ColorStateList.valueOf(Theme.fg)
+        searchModeBtn.imageTintList = fg
+        searchModeBtn.setTag(R.id.tag_base_tint, fg)
+        searchModeBtn.alpha = 1f
+        searchModeBtn.visibility = View.VISIBLE
+        expandModeButtonHitArea()
+    }
+
+    /**
+     * Expand the mode button's hit rect so taps 1–2 px (and a comfortable margin) off the
+     * icon go to the button, not the search field underneath. Shrink the left expansion
+     * when the × button is visible so the two targets do not overlap.
+     */
+    private fun expandModeButtonHitArea() {
+        if (!::searchModeBtn.isInitialized) return
+        val parent = searchModeBtn.parent as? View ?: return
+        parent.post {
+            if (searchModeBtn.parent !== parent) return@post
+            val extra = dp(12f).toInt()
+            val leftExtra = if (clearBtn.visibility == View.VISIBLE) dp(4f).toInt() else extra
+            val r = Rect()
+            searchModeBtn.getHitRect(r)
+            r.left -= leftExtra + 1
+            r.top -= extra
+            r.right += extra
+            r.bottom += extra
+            r.left = r.left.coerceAtLeast(0)
+            r.top = r.top.coerceAtLeast(0)
+            r.right = r.right.coerceAtMost(parent.width)
+            r.bottom = r.bottom.coerceAtMost(parent.height)
+            parent.touchDelegate = TouchDelegate(r, searchModeBtn)
+        }
+    }
+
+    private fun updateClearButton() {
+        if (!::clearBtn.isInitialized) return
+        val hasText = ::searchInput.isInitialized && searchInput.text.isNotEmpty()
+        clearBtn.visibility = if (hasText) View.VISIBLE else View.GONE
+        expandModeButtonHitArea()
+    }
+
+    /**
+     * IME Go: apps opens the top match; web and gemini open their target with the query.
+     * GEMINI with an empty field just opens the app (nothing is typed, send is not armed).
+     */
+    private fun submitSearch(query: String = searchInput.text.toString()) {
+        val q = query.trim()
+        val mode = searchMode
+        if (q.isEmpty() && mode != SearchMode.GEMINI) return
+        submittingSearch = true
+        try {
+            when (mode) {
+                SearchMode.APPS -> bestMatch?.let { launchApp(it, if (results == Results.AUTO) autoLaunchIcon else null) }
+                SearchMode.WEB, SearchMode.GEMINI -> {
+                    // Clear immediately so a leftover query (e.g. "ses") cannot auto-launch
+                    // an app after the mode returns to APPS, including via a late TextWatcher.
+                    externalHandoff = true
+                    pendingResetToApps = true
+                    cancelAutoLaunch()
+                    cancelLaunchWatchdog()
+                    clearSearchQuery()
+                    val opened = if (mode == SearchMode.WEB) SearchActions.openWeb(this, q)
+                    else SearchActions.openGemini(this, q)
+                    if (opened) beginExternalHandoff()
+                    else {
+                        externalHandoff = false
+                        pendingResetToApps = false
+                    }
+                }
+            }
+        } finally {
+            submittingSearch = false
+            if (activityStopped && (externalHandoff || pendingResetToApps)) {
+                externalHandoff = false
+                applyResetToApps()
+            }
         }
     }
 

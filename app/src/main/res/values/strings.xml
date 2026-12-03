@@ -2,7 +2,7 @@
 <resources>
     <string name="search_hint">type to launch…</string>
     <string name="no_match">no match</string>
-    <string name="accessibility_desc">MinimalSF uses this only to lock your screen with the gesture you choose. No data is collected or read.</string>
+    <string name="accessibility_desc">MinimalSF uses this to lock your screen with the gesture you choose, and to press send when you open a Gemini search from the launcher. No data is collected.</string>
     <string name="extended_permission_desc">Lets MinimalSF ask MinimalSF Extended to force stop, clear, freeze or open apps in a window.</string>
     <string name="settings">%1$s settings</string>
     <string name="dual">dual</string>
@@ -218,4 +218,9 @@
     <string name="important">important</string>
     <string name="close_tip">[✕ close]</string>
     <string name="action_needs_root">%1$s · needs root</string>
+    <string name="search_mode_apps">apps</string>
+    <string name="search_mode_web">web</string>
+    <string name="search_mode_gemini">gemini</string>
+    <string name="expand_todo">expand todo</string>
+    <string name="collapse_todo">collapse todo</string>
 </resources>

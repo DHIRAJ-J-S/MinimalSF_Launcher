@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Focused search caret: a thin terminal-style block. Android blinks this while the field is focused. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size android:width="6dp" android:height="16dp" />
+    <solid android:color="@color/fg" />
+</shape>
