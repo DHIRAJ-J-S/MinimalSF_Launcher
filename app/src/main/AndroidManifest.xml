@@ -19,6 +19,9 @@
         <!-- Screen time dialog: the "digital wellbeing" button, only when one of these is on the phone -->
         <package android:name="com.google.android.apps.wellbeing" />
         <package android:name="com.samsung.android.forest" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.google.android.googlequicksearchbox" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -43,8 +46,8 @@
     <!-- Optional screen time. Granted by the user under Settings → Usage access; data stays on device. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-
     <application
+        android:name=".MinimalsfApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

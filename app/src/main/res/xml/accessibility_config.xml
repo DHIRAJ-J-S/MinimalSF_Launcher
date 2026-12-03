@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only used to perform the lock-screen action. Subscribing to a rare event type (instead of
-     typeAllMask) stops Android from routing every UI event on the phone through this service. -->
+<!-- Lock screen is still performed via GLOBAL_ACTION_LOCK_SCREEN (no events needed).
+     Window events + view ids + interactive windows + gestures are only so the service
+     can press Send in Gemini after MinimalSF has just opened a query there.
+     packageNames limits those events to the Gemini / Google app. -->
 <accessibility-service
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/accessibility_desc"
-    android:accessibilityEventTypes="typeAnnouncement"
+    android:packageNames="com.google.android.apps.bard,com.google.android.googlequicksearchbox"
+    android:accessibilityEventTypes="typeAnnouncement|typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged|typeViewFocused|typeViewTextChanged"
+    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="1000"
-    android:canPerformGestures="false"
-    android:canRetrieveWindowContent="false" />
+    android:notificationTimeout="0"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true" />

@@ -9,6 +9,8 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:focusable="true"
     android:focusableInTouchMode="true">
 
@@ -49,22 +51,34 @@
     </LinearLayout>
 
     <LinearLayout android:id="@+id/resultsGroup" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+        android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"
+        android:clipChildren="false" android:clipToPadding="false">
 
-    <!-- Search TOP slot -->
+    <!-- Search TOP slot. Mode button is 48dp with a TouchDelegate hit expansion in code. -->
     <FrameLayout android:id="@+id/searchTopSlot"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp">
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:clipChildren="false" android:clipToPadding="false">
         <EditText android:id="@+id/searchInput" android:layout_width="match_parent" android:layout_height="46dp"
-            android:background="@drawable/search_bg" android:hint="@string/search_hint" android:textColorHint="@color/grey_mid"
+            android:layout_gravity="center_vertical"
+            android:background="@android:color/transparent" android:hint="" android:textColorHint="@color/grey_mid"
             android:textColor="@color/fg" android:textSize="16sp" android:fontFamily="monospace"
             android:inputType="text|textNoSuggestions" android:imeOptions="actionGo|flagNoExtractUi|flagNoPersonalizedLearning"
             android:importantForAutofill="no" android:singleLine="true"
-            android:paddingStart="16dp" android:paddingEnd="40dp" android:textCursorDrawable="@drawable/cursor" />
-        <ImageView android:id="@+id/clearBtn" android:layout_width="44dp" android:layout_height="46dp"
-            android:layout_gravity="end|center_vertical" android:padding="13dp"
+            android:paddingStart="16dp" android:paddingEnd="104dp" android:textCursorDrawable="@drawable/cursor_terminal" />
+        <View android:id="@+id/searchCursorHint" android:layout_width="8dp" android:layout_height="2dp"
+            android:layout_gravity="start|center_vertical" android:layout_marginStart="16dp" android:layout_marginTop="8dp"
+            android:background="@color/fg" android:visibility="gone" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/clearBtn" android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_gravity="end|center_vertical" android:layout_marginEnd="48dp" android:padding="14dp"
             android:src="@drawable/ic_close" app:tint="@color/grey_dim" android:visibility="gone"
             android:background="@drawable/ripple_borderless" android:contentDescription="@string/clear"
             android:clickable="true" android:focusable="true" />
+        <ImageView android:id="@+id/searchModeBtn" android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_gravity="end|center_vertical" android:padding="12dp"
+            android:src="@drawable/ic_grid" android:contentDescription="@string/search_mode_apps"
+            android:background="@drawable/ripple_borderless" android:scaleType="fitCenter"
+            android:clickable="true" android:focusable="true" android:minWidth="48dp" android:minHeight="48dp" />
     </FrameLayout>
 
     <!-- Results -->
@@ -107,7 +121,8 @@
     <!-- Search BOTTOM slot -->
     <FrameLayout android:id="@+id/searchBottomSlot"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp" android:paddingVertical="8dp" android:visibility="gone" />
+        android:paddingHorizontal="20dp" android:paddingVertical="8dp" android:visibility="gone"
+        android:clipChildren="false" android:clipToPadding="false" />
 
     </LinearLayout>
 
@@ -151,9 +166,11 @@
     <View android:id="@+id/todoDivider" android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/grey_border" />
     <LinearLayout android:id="@+id/todoSection" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:background="@color/bg">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/todoHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingHorizontal="20dp" android:paddingTop="8dp" android:paddingBottom="4dp">
+            android:paddingHorizontal="20dp" android:paddingTop="8dp" android:paddingBottom="4dp"
+            android:background="@drawable/ripple_borderless"
+            android:clickable="true" android:focusable="true">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="@string/todo" android:textColor="@color/grey_mid" android:textSize="11sp"
                 android:fontFamily="monospace" android:letterSpacing="0.06" />
@@ -165,7 +182,12 @@
                 android:layout_marginEnd="-8dp" android:text="@string/removed_undo" android:textColor="@color/grey_text"
                 android:textSize="11sp" android:fontFamily="monospace" android:background="@drawable/ripple_borderless"
                 android:clickable="true" android:focusable="true" android:visibility="gone" />
+            <ImageView android:id="@+id/todoChevron" android:layout_width="24dp" android:layout_height="24dp"
+                android:layout_marginStart="4dp" android:src="@drawable/ic_chevron" app:tint="@color/grey_mid"
+                android:importantForAccessibility="no" />
         </LinearLayout>
+        <LinearLayout android:id="@+id/todoBody" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
         <com.minimal.launcher.MaxHeightRecyclerView android:id="@+id/todoList"
             android:layout_width="match_parent" android:layout_height="wrap_content" android:maxHeight="140dp"
             android:paddingHorizontal="20dp" android:clipToPadding="false" android:scrollbars="none"
@@ -183,6 +205,7 @@
                 android:padding="9dp" android:src="@drawable/ic_add" app:tint="@color/grey_dim"
                 android:background="@drawable/ripple_borderless" android:contentDescription="@string/add_task_2"
                 android:clickable="true" android:focusable="true" />
+        </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 

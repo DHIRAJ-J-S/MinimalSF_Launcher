@@ -267,4 +267,8 @@ object Prefs {
     fun keywordReplacesName(c: Context) = p(c).getBoolean("keyword_replaces_name", false)
     fun setKeywordReplacesName(c: Context, on: Boolean) { p(c).edit().putBoolean("keyword_replaces_name", on).apply() }
     fun setSearchFromStart(c: Context, v: Boolean) { p(c).edit().putBoolean("search_from_start", v).apply() }
+
+    /** Todo section starts collapsed so the home screen has more room. */
+    fun todoCollapsed(c: Context) = p(c).getBoolean("todo_collapsed", true)
+    fun setTodoCollapsed(c: Context, v: Boolean) { p(c).edit().putBoolean("todo_collapsed", v).apply() }
 }
