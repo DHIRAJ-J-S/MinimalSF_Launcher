@@ -1795,9 +1795,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     }
 
     /**
-     * Keyboard single-match: the "auto-launching…" countdown. Pen-filled text (and other
-     * callers with allowAutoLaunch=false) must only show a tappable row — never the
-     * countdown, and never the 1.5s watchdog, which would launch without a ✓ or Enter.
+     * Keyboard single-match: the "auto-launching…" countdown. Callers
+     * with allowAutoLaunch=false must only show a tappable row — never the
+     * countdown, and never the 1.5s watchdog, which would launch without Enter.
      */
     private fun showSingleOrAuto(app: AppInfo, allowAutoLaunch: Boolean, q: String, hidden: Set<String>) {
         if (allowAutoLaunch) {

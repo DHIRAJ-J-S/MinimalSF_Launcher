@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Hidden debug ring (last [MAX] lines) for pen-mode and Gemini auto-send.
+ * Hidden debug ring (last [MAX] lines) for Gemini auto-send.
  * Persisted under the app's files dir. Long-press the search mode icon to share it.
  */
 object DebugLog {
