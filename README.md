@@ -35,7 +35,6 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 - Press enter / go on the keyboard to open the top result
 - Results are numbered: type the number after your search to open that app, e.g. `w2` opens the 2nd result for `w`
 - Results ranked: name prefix → keyword → word start → anywhere
-- Matched letters highlighted in white
 - Custom keywords per app (long press → set keyword), e.g. `wa` → WhatsApp
 - Optional: an app's keyword replaces its name in search (settings → search & keyboard, off by default)
 - Search bar position configurable: top or bottom of screen
@@ -62,7 +61,9 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 - At the bottom of the home screen
 - Add tasks, mark as done, mark as important (red), or remove
 - Tap the `!` button to toggle important
-- Removed a task by mistake? Tap "undo" within a few seconds
+- Completed tasks move out of the list; "[3 done]" shows them, to restore or clear
+- Tap "todo" to fold the section away
+- Completed or removed a task by mistake? Tap "undo" within a few seconds
 - Long press a task to read all of it and edit it
 
 ### 🕐 Clock
@@ -70,12 +71,16 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 - Tap to open the system clock/alarms app
 - 12-hour AM/PM by default, switchable to 24-hour
 
+### 🌐 Web Search
+- Type `?` and a search ("?weather") or an address ("?github.com"), then Enter. It opens in your browser
+- The first search asks for your engine: DuckDuckGo, Google, Bing, Brave or a custom address (settings → search & keyboard)
+
 ### 👆 Gestures
 - Settings → Gestures: double tap, long press, swipe left / right / up / down on empty home space
 - Defaults: double tap → lock screen, swipe down → notifications
-- Actions: open an app, call a contact, app shortcut (e.g. WhatsApp "new chat"), specific app screen (Activity Launcher style), flashlight, camera & more
+- Actions: open an app, call a contact, app shortcut (e.g. WhatsApp "new chat"), specific app screen (Activity Launcher style), flashlight, camera, open / close keyboard & more
 - Pick an app for a gesture by typing part of its name
-- "Add to home screen" shortcuts from other apps (Chrome, Activity Launcher, etc.) are saved and can be assigned to gestures
+- "Add to home screen" shortcuts from other apps (Chrome, Activity Launcher, etc.) are saved, under any name you like, and can be assigned to gestures
 - Long-press an app to see its shortcuts at the top of the menu
 
 ### ⏱️ Screen Time
@@ -101,17 +106,28 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 | Menu | Options |
 |---|---|
 | 🏠 Default launcher | Shows ✓ when set; opens Android's home app settings |
-| ⌨️ Search & keyboard | Auto-launch delay (0–600ms), matching (starts with / contains), keyword replaces app name, open keyboard on home, floating keyboard side (landscape) |
-| 🖥️ Home screen | Show clock / date / RAM / screen time / now playing bar / todo, clock format and size, search bar position, bottom buttons and their style |
-| 📱 All apps view | List, list without icons, or grid with 2–7 columns |
-| 🔠 A-Z scrubber | Letter strip on the right of all apps (off by default) |
-| 🔤 Font | Monospace / clean / phone default / Google Fonts / import .ttf/.otf, bold, and size |
+| ⌨️ Search & keyboard | Auto-launch delay (0–600ms), matching (starts with / contains), auto-launch a single match on/off, keyword replaces app name, web search engine, saved shortcuts, open keyboard on home, floating keyboard side (landscape) |
+| 🎨 Look | Theme (dark / light / follow the phone), font (monospace / clean / phone default / Google Fonts / import .ttf/.otf, bold, size), coloured app icons, hide status bar, wallpaper and its dim |
+| 🖥️ Home screen | Show clock / date / RAM / screen time / now playing bar / todo, clock format and size, search bar position, hide the empty search bar, bottom buttons and their style |
+| 📱 All apps | List, list without icons, or grid with 2–7 columns; A-Z strip on the right (off by default) |
 | 👆 Gestures | Double tap, long press and four swipes, each with its own action |
-| 🧩 Extended menu | With the MinimalSF Extended plugin: long press menu entries, coloured icons, hidden search bar, auto-launch on/off (otherwise "want more features?") |
+| ☰ Long press menu | Turn each entry on or off |
+| 💾 Backup/restore settings | Export settings, gestures, keywords, hidden apps, saved shortcuts and activities to a JSON file, or import one |
+| 🧩 Extended menu | With the MinimalSF Extended plugin: apps' built-in shortcuts in search (otherwise "want more features?") |
 
 ---
 
-## 🆕 What's new in 1.3.4
+## 🆕 What's new in 1.3.5
+
+- **Web search:** type `?` and a search or a web address; pick DuckDuckGo, Google, Bing, Brave or your own engine
+- **Completed tasks** move out of the todo list, and the section folds away with a tap
+- **Back up and restore** your settings, gestures, keywords and saved shortcuts as a file
+- **Open / close keyboard** as gesture actions ([#21](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/issues/21)), and landscape gestures beside all apps
+- **Search ignores accents:** "e" finds "é"
+- **Rename shortcuts** while saving them, see their own icons, and add any activity to all apps with MinimalSF Extended 1.2.2
+- **Light theme** with much less white over the wallpaper, clearer hints in the dark one
+
+## What was new in 1.3.4
 
 - **Light theme:** dark (default), light, or follow the phone, in settings → look ([#14](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/issues/14))
 - **Built in, no plugin needed:** coloured app icons, hiding the empty search bar and auto-launch on / off, plus a **long press menu** page to pick what it shows

@@ -104,6 +104,20 @@
             android:fontFamily="monospace" android:letterSpacing="0.06" />
     </LinearLayout>
 
+    <!-- "?" typed first: what Enter opens, a search or a site -->
+    <LinearLayout android:id="@+id/webBar" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="24dp"
+        android:background="@drawable/ripple_item" android:visibility="gone">
+        <ImageView android:id="@+id/webIcon" android:layout_width="44dp" android:layout_height="44dp"
+            android:src="@drawable/ic_search" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/webText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingTop="10dp" android:gravity="center" android:maxLines="2" android:ellipsize="end"
+            android:textColor="@color/fg" android:textSize="15sp" android:fontFamily="monospace" />
+        <TextView android:id="@+id/webHint" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingTop="6dp" android:gravity="center" android:lineSpacingExtra="6dp" android:textColor="@color/grey_mid" android:textSize="11sp"
+            android:fontFamily="monospace" android:letterSpacing="0.06" />
+    </LinearLayout>
+
     <!-- Search BOTTOM slot -->
     <FrameLayout android:id="@+id/searchBottomSlot"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -154,23 +168,37 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
             android:paddingHorizontal="20dp" android:paddingTop="8dp" android:paddingBottom="4dp">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            <!-- Folds the section to this line -->
+            <TextView android:id="@+id/todoTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginVertical="-8dp" android:layout_marginStart="-8dp" android:paddingHorizontal="8dp" android:paddingVertical="12dp"
+                android:clickable="true" android:focusable="true" android:background="@drawable/ripple_item"
                 android:text="@string/todo" android:textColor="@color/grey_mid" android:textSize="11sp"
                 android:fontFamily="monospace" android:letterSpacing="0.06" />
             <TextView android:id="@+id/todoCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="@color/grey_mid" android:textSize="11sp" android:fontFamily="monospace" />
-            <!-- Shown for a few seconds after a task is removed -->
+            <!-- Shown for a few seconds after a task is completed or removed -->
             <TextView android:id="@+id/todoUndo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginVertical="-8dp" android:paddingHorizontal="8dp" android:paddingVertical="8dp"
-                android:layout_marginEnd="-8dp" android:text="@string/removed_undo" android:textColor="@color/grey_text"
+                android:layout_marginVertical="-8dp" android:paddingHorizontal="8dp" android:paddingVertical="12dp"
+                android:text="@string/removed_undo" android:textColor="@color/grey_text"
                 android:textSize="11sp" android:fontFamily="monospace" android:background="@drawable/ripple_borderless"
                 android:clickable="true" android:focusable="true" android:visibility="gone" />
+            <TextView android:id="@+id/todoClearBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginVertical="-8dp" android:paddingHorizontal="8dp" android:paddingVertical="12dp"
+                android:text="@string/clear_completed" android:textColor="@color/grey_mid" android:textSize="11sp" android:fontFamily="monospace"
+                android:background="@drawable/ripple_borderless" android:clickable="true" android:focusable="true"
+                android:visibility="gone" />
+            <!-- Switches to the completed tasks and back -->
+            <TextView android:id="@+id/todoDoneBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginVertical="-8dp" android:paddingHorizontal="8dp" android:paddingVertical="12dp"
+                android:layout_marginEnd="-8dp" android:textColor="@color/grey_mid" android:textSize="11sp" android:fontFamily="monospace"
+                android:background="@drawable/ripple_borderless" android:clickable="true" android:focusable="true"
+                android:visibility="gone" />
         </LinearLayout>
         <com.minimal.launcher.MaxHeightRecyclerView android:id="@+id/todoList"
             android:layout_width="match_parent" android:layout_height="wrap_content" android:maxHeight="140dp"
             android:paddingHorizontal="20dp" android:clipToPadding="false" android:scrollbars="none"
             android:overScrollMode="never" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/todoInputRow" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
             android:paddingStart="20dp" android:paddingEnd="12dp" android:paddingVertical="6dp">
             <EditText android:id="@+id/todoInput" android:layout_width="0dp" android:layout_height="36dp"
@@ -196,14 +224,14 @@
             android:layout_weight="1" android:text="@string/all_apps" android:textColor="@color/grey_text"
             android:textSize="13sp" android:fontFamily="monospace" android:letterSpacing="0.04"
             android:paddingVertical="12dp" android:paddingHorizontal="12dp"
-            android:gravity="center_vertical" android:drawablePadding="10dp"
+            android:gravity="center_vertical" android:drawablePadding="8dp"
             android:background="@drawable/ripple_item"
             android:clickable="true" android:focusable="true" />
         <TextView android:id="@+id/settingsBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="@string/settings_2" android:textColor="@color/grey_text" android:textSize="13sp"
             android:fontFamily="monospace" android:letterSpacing="0.04"
-            android:paddingVertical="12dp" android:paddingHorizontal="12dp"
-            android:gravity="center_vertical" android:drawablePadding="10dp"
+            android:paddingVertical="12dp" android:paddingStart="8dp" android:paddingEnd="12dp"
+            android:gravity="center_vertical" android:drawablePadding="8dp"
             android:background="@drawable/ripple_item"
             android:clickable="true" android:focusable="true" />
     </LinearLayout>

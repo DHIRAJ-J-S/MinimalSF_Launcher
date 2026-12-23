@@ -109,7 +109,8 @@ class GesturesActivity : AppCompatActivity() {
         if (Prefs.pinnedShortcuts(this).isNotEmpty()) add(str(R.string.saved_shortcuts), R.drawable.ic_shortcut) { pickPinned(g) }
         add(str(R.string.app_screen), R.drawable.ic_activity) { pickApp(AppRepository.mainApps()) { pickActivity(g, it) } }
         listOf(GestureActions.FLASHLIGHT, GestureActions.CAMERA, GestureActions.PLAY_PAUSE, GestureActions.NEXT_TRACK,
-            GestureActions.NOTIFICATIONS, GestureActions.QUICK_SETTINGS, GestureActions.ALL_APPS, GestureActions.SETTINGS).forEach { simple(it) }
+            GestureActions.NOTIFICATIONS, GestureActions.QUICK_SETTINGS, GestureActions.ALL_APPS, GestureActions.OPEN_KEYBOARD,
+            GestureActions.CLOSE_KEYBOARD, GestureActions.SETTINGS).forEach { simple(it) }
 
         MinimalDialog.options(this, title = g.title, subtitle = str(R.string.now) + GestureActions.label(this, Prefs.gesture(this, g)).lowercase(),
             items = choices.map { it.first }.toTypedArray(), icons = icons.toIntArray()) { choices[it].second() }

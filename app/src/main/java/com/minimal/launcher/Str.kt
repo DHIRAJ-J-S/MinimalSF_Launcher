@@ -10,4 +10,5 @@ object Str {
     lateinit var app: Context
 }
 
-fun str(id: Int, vararg args: Any): String = Str.app.getString(id, *args)
+/** Without [args] the text is used as written: formatting it would crash on a "%". */
+fun str(id: Int, vararg args: Any): String = if (args.isEmpty()) Str.app.getString(id) else Str.app.getString(id, *args)

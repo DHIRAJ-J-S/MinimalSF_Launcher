@@ -39,7 +39,7 @@ class AlphabetScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeS
     fun setLabels(labels: List<String>) {
         val l = mutableListOf<Char>(); val p = mutableListOf<Int>()
         labels.forEachIndexed { i, label ->
-            val c = label.firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' } ?: '#'
+            val c = SearchText.fold(label.take(1)).firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' } ?: '#'
             if (c !in l) { l += c; p += i }
         }
         letters = l; positions = p; active = -1

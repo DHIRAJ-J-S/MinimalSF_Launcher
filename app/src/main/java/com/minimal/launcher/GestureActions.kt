@@ -42,6 +42,8 @@ object GestureActions {
     const val PLAY_PAUSE = "media_play_pause"
     const val NEXT_TRACK = "media_next"
     const val SETTINGS = "minimalsf_settings"
+    const val OPEN_KEYBOARD = "open_keyboard"
+    const val CLOSE_KEYBOARD = "close_keyboard"
 
     /** Things only the home screen can do. */
     interface Host {
@@ -50,6 +52,8 @@ object GestureActions {
         fun expandNotifications()
         fun expandQuickSettings()
         fun launchApp(key: String)
+        fun openKeyboard()
+        fun closeKeyboard()
     }
 
     fun app(pkg: String) = "app:$pkg"
@@ -70,6 +74,8 @@ object GestureActions {
         code == PLAY_PAUSE -> str(R.string.play_pause)
         code == NEXT_TRACK -> str(R.string.next_track)
         code == SETTINGS -> str(R.string.minimalsf_settings)
+        code == OPEN_KEYBOARD -> str(R.string.open_keyboard)
+        code == CLOSE_KEYBOARD -> str(R.string.close_keyboard)
         code.startsWith("call:") -> str(R.string.call, rest(code).substringAfter('|'))
         code.startsWith("shortcut:") -> rest(code).split('|').let { "${AppRepository.labelFor(ctx, it[0])} · ${it.getOrElse(2) { "shortcut" }}" }
         code.startsWith("activity:") -> rest(code).let {
@@ -90,6 +96,8 @@ object GestureActions {
         code == PLAY_PAUSE -> R.drawable.ic_play
         code == NEXT_TRACK -> R.drawable.ic_next
         code == SETTINGS -> R.drawable.ic_settings
+        code == OPEN_KEYBOARD -> R.drawable.ic_keyboard_open
+        code == CLOSE_KEYBOARD -> R.drawable.ic_keyboard_close
         code.startsWith("call:") -> R.drawable.ic_call
         code.startsWith("shortcut:") -> R.drawable.ic_shortcut
         code.startsWith("activity:") -> R.drawable.ic_activity
@@ -104,6 +112,8 @@ object GestureActions {
             code == NOTIFICATIONS -> host.expandNotifications()
             code == QUICK_SETTINGS -> host.expandQuickSettings()
             code == ALL_APPS -> host.openAllApps()
+            code == OPEN_KEYBOARD -> host.openKeyboard()
+            code == CLOSE_KEYBOARD -> host.closeKeyboard()
             code == FLASHLIGHT -> Torch.toggle(activity)
             code == CAMERA -> start(activity, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
             code == PLAY_PAUSE -> mediaKey(activity, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)

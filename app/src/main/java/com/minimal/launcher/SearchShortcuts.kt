@@ -4,7 +4,13 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -30,18 +36,43 @@ object SearchShortcuts {
     private var savedSource: List<String>? = null
     private var savedCache: List<AppInfo> = emptyList()
     private var savedAppsVersion: List<AppInfo>? = null
+    private var savedWithIcons = false
 
     fun saved(c: Context): List<AppInfo> {
         val entries = Prefs.pinnedShortcuts(c)
         val apps = AppRepository.apps
         if (entries == savedSource && apps === savedAppsVersion) return savedCache
         savedSource = entries; savedAppsVersion = apps
+        savedWithIcons = entries.isNotEmpty() && AppShortcuts.available(c)
         savedCache = entries.mapNotNull { e ->
             val p = e.split('|')
-            if (p.size < 3 || p[1].isEmpty()) null else result(c, p[0], p[1], p.drop(2).joinToString("|"))
+            if (p.size < 3 || p[1].isEmpty()) null else result(c, p[0], p[1], p.drop(2).joinToString("|"), if (savedWithIcons) ownIcon(c, p[0], p[1]) else null)
         }
         return savedCache
     }
+
+    /** The icon the app gave the shortcut (a chat's photo, a site's logo), with the app's own small in the corner. */
+    private fun ownIcon(c: Context, pkg: String, id: String): Drawable? = try {
+        val la = c.getSystemService(LauncherApps::class.java)
+        val q = LauncherApps.ShortcutQuery().setPackage(pkg).setShortcutIds(listOf(id)).setQueryFlags(
+            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
+        val info = la.getShortcuts(q, Process.myUserHandle())?.firstOrNull()
+        info?.let { la.getShortcutIconDrawable(it, 0) }?.let { icon ->
+            val size = (48 * c.resources.displayMetrics.density).toInt()
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            icon.setBounds(0, 0, size, size)
+            icon.draw(canvas)
+            val r = size * 0.22f; val x = size - r; val y = size - r
+            canvas.drawCircle(x, y, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+            val inner = r * 0.86f
+            c.packageManager.getApplicationIcon(pkg).apply {
+                setBounds((x - inner).toInt(), (y - inner).toInt(), (x + inner).toInt(), (y + inner).toInt())
+                draw(canvas)
+            }
+            BitmapDrawable(c.resources, bitmap)
+        }
+    } catch (_: Exception) { null }
 
     /** The saved shortcut behind [key], as its "pkg|id|label" line. */
     fun savedEntry(c: Context, key: String): String? =
@@ -61,6 +92,8 @@ object SearchShortcuts {
      * Off clears the list straight away.
      */
     fun refreshBuiltIn(c: Context, on: Boolean, done: () -> Unit) {
+        // Icons can only be read as the default launcher: try again once we are
+        if (!savedWithIcons && savedCache.isNotEmpty() && AppShortcuts.available(c)) savedSource = null
         if (!on) { if (builtIn.isNotEmpty()) { builtIn = emptyList(); done() }; return }
         val app = c.applicationContext
         executor.execute {
@@ -89,10 +122,10 @@ object SearchShortcuts {
         return if (hidden.isEmpty()) list else list.filter { it.packageName !in hidden && it.key !in hidden }
     }
 
-    private fun result(c: Context, pkg: String, id: String, label: String): AppInfo {
+    private fun result(c: Context, pkg: String, id: String, label: String, ownIcon: Drawable? = null): AppInfo {
         val app = AppRepository.apps.firstOrNull { it.key == pkg }
         val appLabel = (app?.label ?: AppRepository.labelFor(c, pkg)).lowercase()
-        val icon = app?.icon ?: try { c.packageManager.getApplicationIcon(pkg) } catch (_: Exception) { ColorDrawable(0) }
+        val icon = ownIcon ?: app?.icon ?: try { c.packageManager.getApplicationIcon(pkg) } catch (_: Exception) { ColorDrawable(0) }
         return AppInfo(label = "$label · $appLabel", packageName = pkg, icon = icon,
             component = app?.component ?: ComponentName(pkg, ""), user = Process.myUserHandle(),
             key = key(pkg, id), otherProfile = false, canUninstall = false, shortcutId = id, matchLabel = label)

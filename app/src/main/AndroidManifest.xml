@@ -88,6 +88,15 @@
             </intent-filter>
         </activity>
 
+        <!-- MinimalSF Extended: adds one activity to all apps. Only an app with our signing key can open it -->
+        <activity
+            android:name=".AddActivityActivity"
+            android:theme="@style/LauncherTheme.Transparent"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:permission="io.github.dhiraj_j_s.minimalsf.permission.EXTENDED"
+            android:exported="true" />
+
         <activity
             android:name=".SettingsActivity"
             android:theme="@style/LauncherTheme"

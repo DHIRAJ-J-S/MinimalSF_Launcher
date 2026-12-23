@@ -9,6 +9,10 @@ object Prefs {
 
     private fun p(c: Context) = c.getSharedPreferences(P, Context.MODE_PRIVATE)
 
+    /** For [Backup], which has to list every setting it saves: add new ones there too. */
+    fun store(c: Context): SharedPreferences = p(c)
+    fun dropCaches() { keywordsCache = null; hiddenCache = null }
+
     fun registerListener(c: Context, l: SharedPreferences.OnSharedPreferenceChangeListener) =
         p(c).registerOnSharedPreferenceChangeListener(l)
     fun unregisterListener(c: Context, l: SharedPreferences.OnSharedPreferenceChangeListener) =
@@ -83,6 +87,7 @@ object Prefs {
     /** How dark the layer over the wallpaper is, in percent. Light wallpapers get at least LIGHT_MIN_DIM. */
     const val MIN_DIM = 30L
     const val LIGHT_MIN_DIM = 75L
+    const val LIGHT_THEME_MIN_DIM = 60L
     fun wallpaperDim(c: Context) = p(c).getLong("wallpaper_dim", 60L).coerceIn(MIN_DIM, 90L)
     fun setWallpaperDim(c: Context, v: Long) { p(c).edit().putLong("wallpaper_dim", v).apply() }
 
@@ -90,6 +95,9 @@ object Prefs {
     fun wallpaperGradient(c: Context) = p(c).getBoolean("wallpaper_gradient", true)
     fun setWallpaperGradient(c: Context, v: Boolean) { p(c).edit().putBoolean("wallpaper_gradient", v).apply() }
 
+    /** Only the todo section's title line shows. */
+    fun todoFolded(c: Context) = p(c).getBoolean("todo_folded", false)
+    fun setTodoFolded(c: Context, v: Boolean) { p(c).edit().putBoolean("todo_folded", v).apply() }
     fun showTodo(c: Context) = p(c).getBoolean("show_todo", true)
     fun setShowTodo(c: Context, v: Boolean) { p(c).edit().putBoolean("show_todo", v).apply() }
 
@@ -164,6 +172,25 @@ object Prefs {
         if (parts.size >= 2) setKeyword(c, SearchShortcuts.key(parts[0], parts[1]), "")
     }
 
+    // --- Activities added to all apps (SavedActivities): "pkg/Class|name" lines ---
+    private const val ACTIVITIES_KEY = "saved_activities"
+
+    /** Component to name. */
+    fun savedActivities(c: Context): Map<String, String> =
+        (p(c).getString(ACTIVITIES_KEY, "") ?: "").split('\n').filter { '|' in it }
+            .associate { it.substringBefore('|') to it.substringAfter('|') }
+
+    /** Adds or renames one; a null [name] removes it, with its keyword and hidden state. */
+    fun setSavedActivity(c: Context, component: String, name: String?) {
+        val map = savedActivities(c).toMutableMap()
+        if (name == null) {
+            map.remove(component)
+            setKeyword(c, SavedActivities.key(component), "")
+            setAppHidden(c, SavedActivities.key(component), false)
+        } else map[component] = name.replace('\n', ' ')
+        p(c).edit().putString(ACTIVITIES_KEY, map.entries.joinToString("\n") { "${it.key}|${it.value}" }).apply()
+    }
+
     /**
      * What auto-launches when apps and saved shortcuts both match: "same" (only when exactly one thing
      * matches, the default), "app" (a single matching app wins), "shortcut" (a single matching shortcut
@@ -214,7 +241,7 @@ object Prefs {
 
     /** Package that already owns [keyword], if any (ignoring [exceptPkg]). */
     fun keywordOwner(c: Context, keyword: String, exceptPkg: String): String? =
-        getKeywords(c).entries.firstOrNull { it.value == keyword.trim().lowercase() && it.key != exceptPkg }?.key
+        getKeywords(c).entries.firstOrNull { SearchText.fold(it.value) == SearchText.fold(keyword.trim()) && it.key != exceptPkg }?.key
 
     // --- Hidden apps: set of package names ---
     private const val HIDDEN_KEY = "hidden_apps"
@@ -260,6 +287,13 @@ object Prefs {
     // "small", "default", "large"
     fun clockSize(c: Context): String = p(c).getString("clock_size", "default") ?: "default"
     fun setClockSize(c: Context, v: String) { p(c).edit().putString("clock_size", v).apply() }
+
+    /** A [WebSearch.Engine] id, or "" until the first web search asks. */
+    fun webSearch(c: Context): String = p(c).getString("web_search", "") ?: ""
+    fun setWebSearch(c: Context, v: String) { p(c).edit().putString("web_search", v).apply() }
+    /** The address for the "custom" engine, with %s where the search goes. */
+    fun webSearchUrl(c: Context): String = p(c).getString("web_search_url", "") ?: ""
+    fun setWebSearchUrl(c: Context, v: String) { p(c).edit().putString("web_search_url", v).apply() }
 
     // Search mode: true = match from beginning only, false = match anywhere
     fun searchFromStart(c: Context) = p(c).getBoolean("search_from_start", true)

@@ -102,7 +102,7 @@ object AppRepository {
         return try { ctx.packageManager.getApplicationInfo(pkg, 0); false } catch (_: Exception) { true }
     }
 
-    /** Every launcher icon in every profile: apps can have several, and work profile apps are listed too. */
+    /** Every launcher icon in every profile (apps can have several, and work profile apps are listed too), and saved activities. */
     private fun query(ctx: Context): List<AppInfo> {
         val la = ctx.getSystemService(LauncherApps::class.java) ?: return emptyList()
         val um = ctx.getSystemService(UserManager::class.java)
@@ -129,7 +129,7 @@ object AppRepository {
                 }
                 AppInfo(label, cn.packageName, info.getIcon(0), cn, user, key, otherProfile, canUninstall)
             }
-        }.sortedBy { it.labelLower }
+        }.plus(SavedActivities.load(ctx)).sortedBy { it.searchLabel }
     }
 
     /**

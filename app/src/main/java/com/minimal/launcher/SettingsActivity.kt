@@ -1,5 +1,6 @@
 package com.minimal.launcher
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -19,6 +20,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -41,6 +44,14 @@ class SettingsActivity : AppCompatActivity() {
         } else {
             Toast.makeText(this, str(R.string.not_a_valid_font_file), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) exportSettings(uri)
+    }
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importSettings(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -158,6 +169,7 @@ class SettingsActivity : AppCompatActivity() {
         pageRow(PAGE_ALL_APPS)
         row(str(R.string.gestures), { "→" }) { startActivity(Intent(this, GesturesActivity::class.java)) }
         row(str(R.string.long_press_menu), { "→" }) { showLongPressMenu() }
+        row(str(R.string.back_up_settings), { "→" }) { showBackupMenu() }
         // The optional plugin: its menu when it's installed, otherwise what it adds and where to get it
         val extendedRow = row(str(R.string.want_more_features), { if (Extended.updateAvailable(this)) str(R.string.plugin_update_available) else "→" }) {
             if (Extended.available(this)) { showExtendedMenu(); return@row }
@@ -194,6 +206,7 @@ class SettingsActivity : AppCompatActivity() {
             Prefs.setSearchFromStart(this, !Prefs.searchFromStart(this)); refresh()
         }
         toggle(str(R.string.keyword_replaces_app_name), { Prefs.keywordReplacesName(this) }) { Prefs.setKeywordReplacesName(this, it) }
+        row(str(R.string.web_search), { "[${WebSearch.name(this) ?: str(R.string.ask_first_time)}]" }) { WebSearch.choose(this) { refresh() } }
         // Shortcuts in search: saved ones always, apps' built-in ones with MinimalSF Extended
         row(str(R.string.saved_shortcuts_2), { Prefs.pinnedShortcuts(this).size.let { if (it == 0) str(R.string.none_2) else "[$it]" } }) { showSavedShortcuts() }
         val modes = arrayOf("same", "app", "shortcut", "never")
@@ -212,7 +225,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun addHomeRows() {
         toggle(str(R.string.show_clock), { Prefs.showClock(this) }) { Prefs.setShowClock(this, it) }
-        row(str(R.string.clock_format), { if (Prefs.use24hClock(this)) "[24h]" else "[12h]" }) {
+        val format = row(str(R.string.clock_format), { if (Prefs.use24hClock(this)) "[24h]" else "[12h]" }) {
             Prefs.setUse24hClock(this, !Prefs.use24hClock(this)); refresh()
         }
         val cases = arrayOf("phone", "lower", "upper")
@@ -221,12 +234,14 @@ class SettingsActivity : AppCompatActivity() {
             MinimalDialog.singleChoice(this, title = str(R.string.am_pm), items = caseNames,
                 checkedIndex = cases.indexOf(Prefs.amPmCase(this)).coerceAtLeast(0)) { Prefs.setAmPmCase(this, cases[it]); refresh() }
         }
-        shownWhen(amPm) { !Prefs.use24hClock(this) }
-        row(str(R.string.clock_size), { "[${Prefs.clockSize(this)}]" }) {
+        val size = row(str(R.string.clock_size), { "[${Prefs.clockSize(this)}]" }) {
             MinimalDialog.singleChoice(this, title = str(R.string.clock_size), items = sizes,
                 checkedIndex = sizes.indexOf(Prefs.clockSize(this))
             ) { which -> Prefs.setClockSize(this, sizes[which]); refresh() }
         }
+        shownWhen(format) { Prefs.showClock(this) }
+        shownWhen(amPm) { Prefs.showClock(this) && !Prefs.use24hClock(this) }
+        shownWhen(size) { Prefs.showClock(this) }
         toggle(str(R.string.show_date), { Prefs.showDate(this) }) { Prefs.setShowDate(this, it) }
         toggle(str(R.string.show_ram), { Prefs.showRam(this) }) { Prefs.setShowRam(this, it) }
         row(str(R.string.show_screen_time), {
@@ -439,6 +454,51 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    // --- Back up: settings to and from a JSON file, through the system file picker ---
+
+    private fun showBackupMenu() {
+        fun pick(launch: () -> Unit) = try { launch() }
+            catch (_: ActivityNotFoundException) { toast(R.string.no_file_picker_found) }
+        MinimalDialog.options(this, title = str(R.string.back_up_settings), subtitle = str(R.string.back_up_what_is_saved),
+            items = arrayOf(str(R.string.export_to_a_file), str(R.string.import_from_a_file)),
+            icons = intArrayOf(R.drawable.ic_upload, R.drawable.ic_download)) {
+            if (it == 0) pick { exportLauncher.launch("minimalsf-settings-${LocalDate.now()}.json") }
+            // File apps disagree on what type a .json file is, so any file can be picked; it's checked when read
+            else pick { importLauncher.launch(arrayOf("*/*")) }
+        }
+    }
+
+    private fun exportSettings(uri: Uri) {
+        val ok = try {
+            contentResolver.openOutputStream(uri, "wt")?.use { it.write(Backup.export(this).toByteArray()) } != null
+        } catch (_: Exception) { false }
+        toast(if (ok) R.string.settings_exported else R.string.couldn_t_save_the_file)
+    }
+
+    private fun importSettings(uri: Uri) {
+        val settings = try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                // Stops at the limit, so picking a video by mistake doesn't load it into memory
+                val out = ByteArrayOutputStream(); val buf = ByteArray(8192)
+                while (out.size() <= Backup.MAX_SIZE) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                if (out.size() > Backup.MAX_SIZE) null else Backup.parse(out.toString("UTF-8"))
+            }
+        } catch (_: Exception) { null }
+        if (settings == null) { toast(R.string.not_a_settings_file); return }
+        MinimalDialog.confirm(this, title = str(R.string.import_settings), message = str(R.string.this_replaces_your_current_settings),
+            positiveText = str(R.string.import_button), negativeText = str(R.string.cancel),
+            onPositive = {
+                Backup.import(this, settings)
+                FontManager.clearCache()
+                AppRepository.reload(this)
+                refresh()
+                toast(R.string.settings_imported)
+                Theme.apply(this)
+            })
+    }
+
+    private fun toast(text: Int) = Toast.makeText(this, str(text), Toast.LENGTH_SHORT).show()
+
     private fun openHomeSettings() {
         try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
         catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
@@ -526,16 +586,10 @@ class SettingsActivity : AppCompatActivity() {
             if (Extended.set(this, id, v)) state[id] = v
             else Toast.makeText(this, str(R.string.couldn_t_save_is_minimalsf), Toast.LENGTH_SHORT).show()
         }
-        val usable = Extended.actions(this).map { it.id }.toSet()
         val actions = plugin.filter { it.kind == Extended.TOGGLE && it.id.startsWith("action_") }.map { a ->
             val id = a.id.removePrefix("action_")
-            // The plugin only offers what it can run now (clear cache needs root, the rest Shizuku or root)
-            val label = a.label.removePrefix("extended · ").let { when {
-                id in usable -> it
-                // Clear cache needs root even with Shizuku; the rest need Shizuku (or root)
-                id == "clear_cache" -> str(R.string.action_needs_root, it)
-                else -> str(R.string.action_needs_shizuku, it)
-            } }
+            // The only one Shizuku alone can't do
+            val label = a.label.removePrefix("extended · ").let { if (id == "clear_cache") str(R.string.action_only_root, it) else it }
             MinimalDialog.MenuRow(label, drawable = a.icon,
                 isOn = { state[a.id] ?: true }, inMain = { state["main_$id"] ?: false },
                 onMain = { flip("main_$id") }) { flip(a.id) }

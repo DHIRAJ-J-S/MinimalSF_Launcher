@@ -1,8 +1,42 @@
 # Changelog
 
-## Unreleased
+## v1.3.5
 
 ### New
+- **Web search** - type `?` in the search bar, then a search or a web address. The first search asks which engine to use (DuckDuckGo, Google, Bing, Brave or your own); change it in settings > search & keyboard. It opens in your browser, so MinimalSF still has no internet permission.
+- **Completed tasks** - ticking a task moves it out of the todo list; "[3 done]" shows the completed ones, to restore or clear them. Tap "todo" to fold the section away.
+- **Back up and restore** - export settings, gestures, keywords, hidden apps and saved shortcuts to a file, and import them again.
+- **Open / close keyboard** as gesture actions (#21).
+- **Search ignores accents** - "e" finds "é".
+- **Activities in all apps** - with MinimalSF Extended 1.2.2+, hold one under "show activities" to add it under your own name.
+- Rename a shortcut while saving it. It now shows its own icon, like a chat's photo, with the app's icon in the corner.
+
+### Changed
+- **Light theme** - much less white over the wallpaper, and the wallpaper dim setting now changes it.
+- **Landscape** - gestures also work on the empty left half while all apps is open.
+- Hints and other faint text are easier to read in the dark theme.
+
+## v1.3.4
+
+### New
+- **Light theme** - settings > look > theme: dark (default), light, or follow the phone (#14).
+- **Built in, no plugin needed** - coloured app icons (settings > look), hide the empty search bar (settings > home screen) and auto-launch a single match (settings > search & keyboard). Choices made in MinimalSF Extended carry over.
+- **Long press menu page** - settings > long press menu turns each entry on or off. With MinimalSF Extended, each of its actions can sit next to app info or under "extended…".
+- **am / pm** as the phone writes it, lower or upper case.
+- **Digital Wellbeing** button at the top of the screen time list, when the phone has it.
+- The home screen tip can be closed.
+
+### Changed
+- **Settings pages** - look, home screen, search & keyboard and all apps each have their own page.
+- **Ready for translations** - the app's text moved into one place.
+
+## v1.3.3
+
+### New
+- **Wallpaper** - the phone's wallpaper shows behind the home screen, dimmed so text stays readable and lighter in the middle. On by default (#13).
+- **Shortcuts in search** - saved shortcuts show up below apps and can have a keyword, and you choose what auto-launches when an app and a shortcut both match. With MinimalSF Extended 1.2+, apps' built-in shortcuts too (#2).
+- **Hide status bar**, and a gesture to open MinimalSF settings.
+- **Now playing bar** - can show only while music plays; it stays 10 minutes after a pause so you can resume.
 - **Plugin update notice** - settings shows "[plugin update available]" next to the extended menu when the installed MinimalSF Extended is older than the newest one MinimalSF knows of, and the extended menu gets an "update now" button that opens the releases page. MinimalSF still has no internet: each release carries the plugin version that was current when it came out.
 - With a plugin too old for the extended menu (1.0), opening it explains that and offers the update, instead of jumping straight into the plugin.
 - **Actions in the main long press menu** (MinimalSF Extended 1.2+) - settings > extended menu > long press menu > "actions in the main menu": pick which plugin actions (force stop, freeform…) sit next to app info, one tap away. The rest stay under "extended…", which disappears when none are left (#3).

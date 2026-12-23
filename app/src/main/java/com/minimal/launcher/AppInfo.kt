@@ -18,9 +18,11 @@ data class AppInfo(
     // Set for an app shortcut shown in search ("new chat · whatsapp"): its id, and the part of the label
     // that search matches on (the shortcut's own name, not the app's)
     val shortcutId: String? = null,
-    val matchLabel: String = label
+    val matchLabel: String = label,
+    // A single screen of an app, added under its own name (see SavedActivities)
+    val isActivity: Boolean = false
 ) {
-    // Pre-lowercased once so search doesn't allocate per keystroke
-    val labelLower: String = matchLabel.lowercase()
+    // As search compares it, worked out once so search doesn't allocate per keystroke
+    val searchLabel: String = SearchText.fold(matchLabel)
     val isShortcut get() = shortcutId != null
 }

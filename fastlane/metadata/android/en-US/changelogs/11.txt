@@ -1,0 +1,9 @@
+- Web search: type ? and a search or a web address, with the engine you choose
+- Completed tasks move out of the todo list; tap "todo" to fold it
+- Back up and restore your settings
+- Open / close keyboard as gesture actions
+- Search ignores accents
+- Rename shortcuts while saving them; they show their own icons
+- Add any activity to all apps (needs MinimalSF Extended 1.2.2)
+- Light theme: much less white over the wallpaper
+- Landscape gestures beside all apps, clearer hints

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="grey_mid">#FF666666</color>
+    <color name="grey_mid">#FF808080</color>
     <color name="grey_text">#FFBBBBBB</color>
     <color name="grey_dim">#FF888888</color>
     <!-- Faint small text and icons: 5.3:1 on black, 4.9:1 on search_bg (4.5:1 is the target for small text) -->

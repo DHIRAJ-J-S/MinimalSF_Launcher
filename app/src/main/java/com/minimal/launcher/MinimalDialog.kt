@@ -366,8 +366,8 @@ object MinimalDialog {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                     override fun afterTextChanged(s: android.text.Editable?) {
-                        val q = s?.toString()?.trim().orEmpty()
-                        adapter.update(if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }, "")
+                        val q = SearchText.fold(s?.toString()?.trim().orEmpty())
+                        adapter.update(if (q.isEmpty()) apps else apps.filter { SearchText.fold(it.label).contains(q) }, "")
                         list.scrollToPosition(0)
                     }
                 })
@@ -385,10 +385,13 @@ object MinimalDialog {
     }
 
     /**
-     * Text input dialog.
+     * Text input dialog. With a [message] (shown under the text box) the text is optional to change, so
+     * the keyboard waits for a tap on it. [onDismiss] fires for any close, after [onSubmit] on save.
      */
-    fun textInput(ctx: Context, title: String, hint: String, prefill: String = "", onSubmit: (String) -> Unit) {
+    fun textInput(ctx: Context, title: String, hint: String, prefill: String = "", message: String? = null,
+                  onDismiss: (() -> Unit)? = null, onSubmit: (String) -> Unit) {
         val dialog = newDialog(ctx)
+        if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
         val root = frame(ctx)
         root.addView(title(ctx, title)); root.addView(divider(ctx))
 
@@ -410,10 +413,15 @@ object MinimalDialog {
         val submit = { dialog.dismiss(); onSubmit(input.text.toString().trim()) }
         input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { submit(); true } else false }
         root.addView(input)
+        if (message != null) root.addView(TextView(ctx).apply {
+            text = message; setTextColor(TEXT); font(ctx, 13f)
+            setPadding(dp(ctx, 20), 0, dp(ctx, 20), dp(ctx, 16)); setLineSpacing(dp(ctx, 4).toFloat(), 1f)
+        })
         root.addView(divider(ctx))
         root.addView(buttonRow(ctx, listOf("cancel" to { dialog.dismiss() }, "save" to submit)))
 
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dialog.window?.setSoftInputMode(if (message == null) WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+            else WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         show(dialog, root, 300)
         input.requestFocus()
     }
@@ -526,20 +534,52 @@ object MinimalDialog {
         setOnClickListener { dismiss(); b.onClick() }
     }
 
+    /**
+     * A label on the left and something on the right, or under the label when both don't fit on one line
+     * (large text, a wide font, a longer translation).
+     */
+    private class LabelledRow(ctx: Context, val label: View, val content: View, val gap: Int) : ViewGroup(ctx) {
+        init { addView(label); addView(content) }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val width = MeasureSpec.getSize(widthSpec)
+            val inner = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+            val atMost = MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST)
+            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            content.measure(free, free)
+            if (content.measuredWidth > inner) content.measure(atMost, free)
+            label.measure(atMost, free)
+            val h = if (stacked(inner)) label.measuredHeight + gap + content.measuredHeight
+                else maxOf(label.measuredHeight, content.measuredHeight)
+            setMeasuredDimension(width, h + paddingTop + paddingBottom)
+        }
+
+        private fun stacked(inner: Int) = label.measuredWidth + gap + content.measuredWidth > inner
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val inner = width - paddingLeft - paddingRight
+            fun place(v: View, x: Int, y: Int) = v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+            if (stacked(inner)) {
+                place(label, paddingLeft, paddingTop)
+                place(content, paddingLeft, paddingTop + label.measuredHeight + gap)
+            } else {
+                val h = height - paddingTop - paddingBottom
+                place(label, paddingLeft, paddingTop + (h - label.measuredHeight) / 2)
+                place(content, width - paddingRight - content.measuredWidth, paddingTop + (h - content.measuredHeight) / 2)
+            }
+        }
+    }
+
     /** Chips in the same style as the title toggle: the chosen one white with a white outline. */
-    private fun segmentedRow(ctx: Context, seg: Segmented) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(ctx, 20), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
-        addView(TextView(ctx).apply {
-            text = seg.label; setTextColor(MUTED); font(ctx, 12f)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val chips = seg.options.map { option ->
+    private fun segmentedRow(ctx: Context, seg: Segmented): View {
+        val label = TextView(ctx).apply { text = seg.label; setTextColor(MUTED); font(ctx, 12f) }
+        val chipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val chips = seg.options.mapIndexed { i, option ->
             TextView(ctx).apply {
-                text = option; font(ctx, 12f); gravity = Gravity.CENTER
-                setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5))
+                text = option; font(ctx, 12f); gravity = Gravity.CENTER; maxLines = 1
+                setPadding(dp(ctx, 8), dp(ctx, 5), dp(ctx, 8), dp(ctx, 5))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { marginEnd = dp(ctx, 8) }
+                    .apply { if (i > 0) marginStart = dp(ctx, 8) }
                 isClickable = true; isFocusable = true
             }
         }
@@ -556,9 +596,10 @@ object MinimalDialog {
         }
         chips.forEachIndexed { i, chip ->
             chip.setOnClickListener { seg.onSelect(i); refont(ctx, chip.rootView); paint() }
-            addView(chip)
+            chipRow.addView(chip)
         }
         paint()
+        return LabelledRow(ctx, label, chipRow, dp(ctx, 8)).apply { setPadding(dp(ctx, 20), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12)) }
     }
 
     /**

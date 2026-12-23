@@ -24,6 +24,7 @@ import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.text.Editable
+import android.text.InputType
 import android.text.TextPaint
 import android.text.TextWatcher
 import android.util.TypedValue
@@ -47,7 +48,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.recyclerview.widget.DefaultItemAnimator
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -60,7 +63,7 @@ import kotlin.math.max
 
 class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
-    private enum class Results { IDLE, LIST, NO_MATCH, AUTO }
+    private enum class Results { IDLE, LIST, NO_MATCH, AUTO, WEB }
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var clockText: TextView
@@ -73,6 +76,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var searchBottomSlot: FrameLayout
     private lateinit var appList: RecyclerView
     private lateinit var noMatch: TextView
+    private lateinit var webBar: View
+    private lateinit var webIcon: ImageView
+    private lateinit var webText: TextView
+    private lateinit var webHint: TextView
     private lateinit var autoLaunchBar: LinearLayout
     private lateinit var autoLaunchIcon: ImageView
     private lateinit var autoLaunchName: TextView
@@ -102,6 +109,11 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private lateinit var todoInput: EditText
     private lateinit var todoCount: TextView
     private lateinit var todoUndo: TextView
+    private lateinit var todoTitle: TextView
+    private lateinit var todoDoneBtn: TextView
+    private lateinit var todoClearBtn: TextView
+    private lateinit var todoInputRow: View
+    private var showingDone = false // the completed tasks instead of the open ones
     private lateinit var appListFrame: View
     private lateinit var scrubber: AlphabetScrubber
     private var todos = mutableListOf<TodoItem>()
@@ -193,6 +205,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         screenTimeText = findViewById(R.id.screenTimeText)
         appList = findViewById(R.id.appList)
         noMatch = findViewById(R.id.noMatch)
+        webBar = findViewById(R.id.webBar)
+        webIcon = findViewById(R.id.webIcon)
+        webText = findViewById(R.id.webText)
+        webHint = findViewById(R.id.webHint)
         autoLaunchBar = findViewById(R.id.autoLaunchBar)
         autoLaunchIcon = findViewById(R.id.autoLaunchIcon)
         autoLaunchName = findViewById(R.id.autoLaunchName)
@@ -209,6 +225,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         todoInput = findViewById(R.id.todoInput)
         todoCount = findViewById(R.id.todoCount)
         todoUndo = findViewById(R.id.todoUndo)
+        todoTitle = findViewById(R.id.todoTitle)
+        todoDoneBtn = findViewById(R.id.todoDoneBtn)
+        todoClearBtn = findViewById(R.id.todoClearBtn)
+        todoInputRow = findViewById(R.id.todoInputRow)
         appListFrame = findViewById(R.id.appListFrame)
         scrubber = findViewById(R.id.alphabetScrubber)
         scrubber.onJump = { pos -> (appList.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(pos, 0) }
@@ -234,13 +254,13 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         // dispatchTouchEvent, so it also works where the app list is short or squeezed by the keyboard.
         homeGestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (!gesturesAllowed() || !isEmptySpace(e)) return false
+                if (!gesturesAllowed(e) || !isEmptySpace(e)) return false
                 dismissHomeTip()
                 runGesture(Prefs.Gesture.DOUBLE_TAP)
                 return true
             }
             override fun onLongPress(e: MotionEvent) {
-                if (gesturesAllowed() && isEmptySpace(e)) runGesture(Prefs.Gesture.LONG_PRESS)
+                if (gesturesAllowed(e) && isEmptySpace(e)) runGesture(Prefs.Gesture.LONG_PRESS)
             }
         })
 
@@ -257,18 +277,20 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { filterApps(s.toString()) }
+            override fun afterTextChanged(s: Editable?) { setWebKeyboard(WebSearch.query(s.toString()) != null); filterApps(s.toString()) }
         })
         // Enter / "go" launches the top result
         searchInput.setOnEditorActionListener { _, actionId, event ->
             val hardwareEnter = event?.keyCode == KeyEvent.KEYCODE_ENTER
             val enter = actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
                 (hardwareEnter && event?.action == KeyEvent.ACTION_DOWN)
-            if (enter) bestMatch?.let { launchApp(it, if (results == Results.AUTO) autoLaunchIcon else null) }
+            if (enter && results == Results.WEB) openWeb()
+            else if (enter) bestMatch?.let { launchApp(it, if (results == Results.AUTO) autoLaunchIcon else null) }
             // Also swallow Enter's key-up: unhandled, Android moves focus down to the results list.
             // It lands here after a hardware Enter in the todo box, which moves focus to search.
             enter || hardwareEnter
         }
+        webBar.setOnClickListener { openWeb() }
         clearBtn.setOnClickListener { searchInput.text.clear(); searchInput.requestFocus() }
 
         todos = TodoStore.load(this)
@@ -293,7 +315,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         settingsBtn.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        updateTodoCount()
+        todoTitle.setOnClickListener { Prefs.setTodoFolded(this, !Prefs.todoFolded(this)); showingDone = false; updateTodos() }
+        todoDoneBtn.setOnClickListener { showingDone = !showingDone; updateTodos(); todoList.scrollToPosition(0) }
+        todoClearBtn.setOnClickListener {
+            MinimalDialog.confirm(this, title = str(R.string.clear_completed_tasks),
+                message = str(R.string.clear_completed_message, todos.count { it.done }),
+                positiveText = str(R.string.clear), negativeText = str(R.string.cancel),
+                onPositive = { hideUndo(); todos.removeAll { it.done }; saveTodos() })
+        }
+        updateTodos()
 
         allAppsBtn.setOnClickListener { if (showingAllApps) closeAllApps() else openAllApps() }
 
@@ -535,9 +565,11 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     /**
      * Home gestures only run on the plain home screen. While searching or in all apps the screen is a
-     * list, where a stray double tap (lock) or a swipe would interrupt picking an app.
+     * list, where a stray double tap (lock) or a swipe would interrupt picking an app. In landscape all
+     * apps only fills the right pane, so they keep working on the left one.
      */
-    private fun gesturesAllowed() = !showingAllApps && searchInput.text.isNullOrEmpty()
+    private fun gesturesAllowed(e: MotionEvent) = searchInput.text.isNullOrEmpty() &&
+        (!showingAllApps || infoPane?.let { startsIn(e, it) } == true)
 
     /** Runs whatever the user put on [g] in settings → gestures. Returns false if it's set to "none". */
     private fun runGesture(g: Prefs.Gesture): Boolean {
@@ -551,6 +583,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     // GestureActions.Host
     override fun expandNotifications() = expandStatusBar("expandNotificationsPanel")
     override fun expandQuickSettings() = expandStatusBar("expandSettingsPanel")
+    override fun openKeyboard() = showKeyboard(overAllApps = true)
+    override fun closeKeyboard() = hideKeyboard()
 
     override fun launchApp(key: String) {
         val app = AppRepository.apps.firstOrNull { it.key == key }
@@ -718,11 +752,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun updateWallpaperDim() {
         if (!wallpaperOn) { rootLayout.setBackgroundColor(Theme.bg); return }
         var dim = Prefs.wallpaperDim(this)
-        // Dark theme: white text, so a light wallpaper needs a stronger black layer. Light theme: a white layer,
-        // kept lighter so the picture isn't washed out; the text gets a white glow instead
-        // White over a dark picture turns grey, so the bands behind the text need much more of it to read;
-        // the middle is kept very light instead (below)
-        if (Theme.light) dim = max(dim + 25, 85L).coerceAtMost(92L)
+        // Dark theme: white text, so a light wallpaper needs a stronger black layer. Light theme: a white layer
+        // just strong enough for dark text over a black picture (about 5:1), so the wallpaper still shows
+        if (Theme.light) dim = max(dim + 5, Prefs.LIGHT_THEME_MIN_DIM)
         else if (wallpaperLight) dim = max(dim, Prefs.LIGHT_MIN_DIM)
         val full = Color.argb((dim * 255 / 100).toInt(), Color.red(Theme.bg), Color.red(Theme.bg), Color.red(Theme.bg))
         val idle = !showingAllApps && searchInput.text.isNullOrEmpty()
@@ -872,6 +904,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         stopMusic()
         // Reset while hidden, so returning home shows a clean screen without a visible flicker
         resetHomeState()
+        if (showingDone) { showingDone = false; updateTodos() }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -931,7 +964,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 pullStartX = ev.rawX; pullStartY = ev.rawY; pullTriggered = false
                 // Only watch directions that have an action, and never steal a scroll from a list
                 // that can still move that way, or a horizontal drag inside the music bar / text boxes
-                val home = gesturesAllowed()
+                val home = gesturesAllowed(ev)
                 swipeDown = home && Prefs.gesture(this, Prefs.Gesture.SWIPE_DOWN).isNotEmpty() && !startsInList(ev, -1)
                 swipeUp = home && Prefs.gesture(this, Prefs.Gesture.SWIPE_UP).isNotEmpty() && !startsInList(ev, 1)
                 val sideways = home && !startsIn(ev, musicBar, searchInput, todoInput)
@@ -1126,45 +1159,75 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         val text = todoInput.text.toString().trim(); if (text.isEmpty()) return
         todos.add(TodoItem(System.currentTimeMillis(), text, false, false))
         saveTodos()
-        todoAdapter.notifyItemInserted(todos.size - 1)
-        todoList.scrollToPosition(todos.size - 1)
+        todoList.scrollToPosition(todoAdapter.itemCount - 1)
         todoInput.text.clear()
         searchInput.requestFocus()
     }
 
-    private fun saveTodos() { TodoStore.save(this, todos); updateTodoCount() }
+    private fun saveTodos() { TodoStore.save(this, todos); updateTodos() }
 
-    private val hideUndo = Runnable { todoUndo.visibility = View.GONE; updateTodoCount() }
+    private val hideUndoLater = Runnable { hideUndo() }
+    private fun hideUndo() { handler.removeCallbacks(hideUndoLater); todoUndo.visibility = View.GONE; updateTodos() }
 
-    /** Delete sits next to "important", so a removal can be undone for a few seconds. */
-    private fun offerUndo(item: TodoItem, position: Int) {
-        handler.removeCallbacks(hideUndo)
-        todoCount.visibility = View.GONE
+    /** Completing or removing a task takes it off the list, so both can be undone for a few seconds. */
+    private fun offerUndo(item: TodoItem, position: Int, label: Int) {
+        handler.removeCallbacks(hideUndoLater)
+        todoUndo.text = str(label)
         todoUndo.visibility = View.VISIBLE
         todoUndo.setOnClickListener {
-            handler.removeCallbacks(hideUndo)
-            val at = position.coerceIn(0, todos.size)
-            todos.add(at, item); saveTodos(); todoAdapter.notifyItemInserted(at)
-            hideUndo.run()
+            todos.removeAll { it.id == item.id }
+            todos.add(position.coerceIn(0, todos.size), item)
+            hideUndo(); saveTodos()
         }
-        handler.postDelayed(hideUndo, 5000)
+        updateTodos()
+        handler.postDelayed(hideUndoLater, 5000)
     }
 
-    private fun updateTodoCount() {
-        todoCount.visibility = if (todoUndo.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        todoCount.text = todos.count { !it.done }.let { if (it > 0) "$it" else "" }
+    /** The todo section for what's in [todos]: open tasks, the completed ones, or only its title when folded. */
+    private fun updateTodos() {
+        val done = todos.count { it.done }
+        val undo = todoUndo.visibility == View.VISIBLE
+        if (done == 0) showingDone = false
+        val folded = Prefs.todoFolded(this)
+        fun shown(on: Boolean) = if (on) View.VISIBLE else View.GONE
+        // Hiding the box you're typing in would leave the keyboard without one
+        if ((folded || showingDone) && todoInput.hasFocus()) searchInput.requestFocus()
+        todoTitle.text = str(if (showingDone) R.string.completed_tasks else R.string.todo) + if (folded) " ▸" else " ▾"
+        ViewCompat.replaceAccessibilityAction(todoTitle, AccessibilityActionCompat.ACTION_CLICK,
+            str(if (folded) R.string.unfold_todo else R.string.fold_todo), null)
+        todoList.visibility = shown(!folded)
+        todoInputRow.visibility = shown(!folded && !showingDone)
+        todoCount.visibility = shown(!undo && !showingDone)
+        todoCount.text = (todos.size - done).let { if (it > 0) "$it" else "" }
+        todoDoneBtn.visibility = shown(!folded && done > 0)
+        todoDoneBtn.text = if (showingDone) str(R.string.back_to_todo) else str(R.string.tasks_done, done)
+        todoClearBtn.visibility = shown(!folded && showingDone && !undo)
+        // Newest completed first
+        todoAdapter.show(if (showingDone) todos.filter { it.done }.asReversed() else todos.filter { !it.done })
     }
 
     inner class InlineTodoAdapter : RecyclerView.Adapter<InlineTodoAdapter.VH>() {
         private var typeface: Typeface = Typeface.MONOSPACE
         private var mult = 1f
+        private var rows = listOf<TodoItem>()
 
         init { setHasStableIds(true) }
 
         fun setTypeface(tf: Typeface, m: Float) {
             if (tf == typeface && m == mult) return
             typeface = tf; mult = m
-            notifyItemRangeChanged(0, todos.size)
+            notifyItemRangeChanged(0, rows.size)
+        }
+
+        fun show(items: List<TodoItem>) {
+            val old = rows; val new = items.toList()
+            rows = new
+            DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize() = old.size
+                override fun getNewListSize() = new.size
+                override fun areItemsTheSame(o: Int, n: Int) = old[o].id == new[n].id
+                override fun areContentsTheSame(o: Int, n: Int) = old[o] == new[n]
+            }).dispatchUpdatesTo(this)
         }
 
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -1174,57 +1237,60 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             val removeBtn: ImageView = v.findViewById(R.id.removeBtn)
 
             init {
-                // Position is read at click time - the bind-time position goes stale after removals
-                val toggleDone = View.OnClickListener { edit { it.copy(done = !it.done) } }
+                val toggleDone = View.OnClickListener {
+                    val i = index()
+                    if (i >= 0) {
+                        val item = todos.removeAt(i)
+                        // Last, so the completed list knows which came most recently
+                        todos.add(item.copy(done = !item.done)); saveTodos()
+                        if (!item.done) offerUndo(item, i, R.string.done_undo)
+                    }
+                }
                 checkBox.setOnClickListener(toggleDone)
                 todoText.setOnClickListener(toggleDone)
-                importantBtn.setOnClickListener { edit { it.copy(important = !it.important) } }
+                importantBtn.setOnClickListener {
+                    val i = index()
+                    if (i >= 0) { todos[i] = todos[i].copy(important = !todos[i].important); saveTodos() }
+                }
                 removeBtn.setOnClickListener {
-                    val p = bindingAdapterPosition
-                    if (p != RecyclerView.NO_POSITION) {
-                        val removed = todos.removeAt(p); saveTodos(); notifyItemRemoved(p)
-                        offerUndo(removed, p)
-                    }
+                    val i = index()
+                    if (i >= 0) { val removed = todos.removeAt(i); saveTodos(); offerUndo(removed, i, R.string.removed_undo) }
                 }
                 // Rows are one line; long press shows the whole task and lets it be changed
                 todoText.setOnLongClickListener {
-                    val p = bindingAdapterPosition
-                    if (p == RecyclerView.NO_POSITION) return@setOnLongClickListener false
-                    val id = todos[p].id
-                    MinimalDialog.textInput(this@LauncherActivity, "edit task", "task", todos[p].text) { text ->
-                        val i = todos.indexOfFirst { it.id == id }
-                        if (i >= 0 && text.isNotEmpty()) { todos[i] = todos[i].copy(text = text); saveTodos(); notifyItemChanged(i) }
+                    val item = todos.getOrNull(index()) ?: return@setOnLongClickListener false
+                    MinimalDialog.textInput(this@LauncherActivity, "edit task", "task", item.text) { text ->
+                        val i = todos.indexOfFirst { it.id == item.id }
+                        if (i >= 0 && text.isNotEmpty()) { todos[i] = todos[i].copy(text = text); saveTodos() }
                     }
                     true
                 }
             }
 
-            private fun edit(f: (TodoItem) -> TodoItem) {
-                val p = bindingAdapterPosition
-                if (p == RecyclerView.NO_POSITION) return
-                todos[p] = f(todos[p]); saveTodos(); notifyItemChanged(p)
-            }
+            /** Where this row's task is in [todos], or -1. Read at click time: rows move after they're bound. */
+            private fun index(): Int = rows.getOrNull(bindingAdapterPosition)?.let { r -> todos.indexOfFirst { it.id == r.id } } ?: -1
         }
 
-        override fun getItemId(position: Int) = todos[position].id
-        override fun getItemCount() = todos.size
+        override fun getItemId(position: Int) = rows[position].id
+        override fun getItemCount() = rows.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             VH(LayoutInflater.from(parent.context).inflate(R.layout.item_todo_inline, parent, false))
 
         override fun onBindViewHolder(holder: VH, position: Int) {
-            val item = todos[position]
+            val item = rows[position]
             holder.todoText.typeface = typeface
             AppAdapter.shadow(holder.todoText)
             holder.todoText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * mult)
             holder.todoText.text = item.text
             holder.checkBox.setImageResource(if (item.done) R.drawable.ic_check_on else R.drawable.ic_check_off)
-            holder.checkBox.alpha = if (item.done) 0.4f else 1f
+            holder.checkBox.alpha = if (item.done) 0.7f else 1f
+            holder.importantBtn.visibility = if (item.done) View.GONE else View.VISIBLE
 
             val strike = if (item.done) holder.todoText.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
                          else holder.todoText.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
             holder.todoText.paintFlags = strike
-            holder.todoText.alpha = if (item.done) 0.3f else 1f
+            holder.todoText.alpha = if (item.done) 0.7f else 1f
             holder.todoText.setTextColor(if (item.important && !item.done) RED else AppAdapter.lift(GREY))
             holder.checkBox.imageTintList = ColorStateList.valueOf(if (item.important && !item.done) RED else GREY)
             holder.importantBtn.imageTintList = ColorStateList.valueOf(if (item.important) RED else FAINT)
@@ -1237,6 +1303,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun showAppOptions(app: AppInfo) {
         cancelAutoLaunch()
         if (app.isShortcut) { showShortcutOptions(app); return }
+        if (app.isActivity) { showActivityOptions(app); return }
         val isHidden = app.key in Prefs.getHiddenApps(this)
         val currentKeyword = Prefs.getKeywords(this)[app.key] ?: ""
 
@@ -1282,6 +1349,29 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             }
             menu[picked - shortcuts.size].run()
         }
+    }
+
+    /** Long press on a saved activity: the app entries that make sense for one, plus rename and remove. */
+    private fun showActivityOptions(app: AppInfo) {
+        val component = app.component.flattenToString()
+        val isHidden = app.key in Prefs.getHiddenApps(this)
+        val menu = listOf(
+            Entry(str(R.string.rename), R.drawable.ic_rename) { SavedActivities.askName(this, component, app.label, R.string.rename) },
+            Entry(str(R.string.set_keyword), R.drawable.ic_keyword, trailing = Prefs.getKeywords(this)[app.key]) { KeywordPrompt.show(this, app.key, app.label) },
+            Entry(str(R.string.app_info), R.drawable.ic_info) { keepAllAppsOpen = showingAllApps; try { getSystemService(LauncherApps::class.java)?.startAppDetailsActivity(app.component, app.user, null, null) } catch (_: Exception) {} },
+            Entry(if (isHidden) str(R.string.show_in_search) else str(R.string.hide_from_search), if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_off) {
+                Prefs.setAppHidden(this, app.key, !isHidden)
+                if (showingAllApps) adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this))
+                else filterApps(searchInput.text.toString(), allowAutoLaunch = false)
+            },
+            Entry(str(R.string.remove_from_all_apps), R.drawable.ic_close) {
+                Prefs.setSavedActivity(this, component, null); AppRepository.reload(this)
+            },
+        )
+        MinimalDialog.options(this, title = app.label,
+            subtitle = "${AppRepository.labelFor(this, app.packageName)} · ${component.substringAfterLast('.')}",
+            items = menu.map { it.label }.toTypedArray(), icons = menu.map { it.icon }.toIntArray(),
+            trailing = menu.map { it.trailing }.toTypedArray()) { menu[it].run() }
     }
 
     /** Long press on a shortcut in the results: a keyword and removal for saved ones, app info for all. */
@@ -1351,7 +1441,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         val known = listOf("com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock",
             "com.oneplus.deskclock", "com.coloros.alarmclock", "com.motorola.timeweatherwidget")
         val intent = (listOfNotNull(handler) + known).firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
-            ?: AppRepository.apps.firstOrNull { it.labelLower == "clock" }?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+            ?: AppRepository.apps.firstOrNull { it.searchLabel == "clock" }?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
         if (intent == null) { Toast.makeText(this, str(R.string.no_clock_app_found), Toast.LENGTH_SHORT).show(); return }
         try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
@@ -1506,7 +1596,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             keyword.contains(q) -> 3
             else -> null
         }
-        val label = app.labelLower
+        val label = app.searchLabel
         return when {
             label.startsWith(q) -> 0
             keyword?.startsWith(q) == true -> 1
@@ -1550,7 +1640,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     private fun filterApps(raw: String, allowAutoLaunch: Boolean = true) {
         cancelAutoLaunch()
-        val q = raw.trim().lowercase()
+        val q = SearchText.fold(raw.trim())
         updateCompact()
         clearBtn.visibility = if (raw.isNotEmpty()) View.VISIBLE else View.GONE
         updateSearchVisibility()
@@ -1564,9 +1654,11 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             return
         }
 
+        WebSearch.query(raw)?.let { showWeb(it); return }
+
         val apps = AppRepository.apps
         val hidden = Prefs.getHiddenApps(this)
-        val keywords = Prefs.getKeywords(this)
+        val keywords = Prefs.getKeywords(this).mapValues { SearchText.fold(it.value) }
 
         // Exact keyword wins outright (an app's, or a saved shortcut's)
         val keywordMatch = apps.firstOrNull { it.key !in hidden && keywords[it.key] == q }
@@ -1605,6 +1697,40 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         }
     }
 
+    /** The keyboard a browser's address bar gets, which adds no space after a dot. */
+    private fun setWebKeyboard(web: Boolean) {
+        val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or if (web) InputType.TYPE_TEXT_VARIATION_URI else 0
+        if (searchInput.inputType != type) searchInput.inputType = type
+    }
+
+    /** "?" typed first: says what Enter will open. Nothing opens on its own here. */
+    private fun showWeb(q: String) {
+        bestMatch = null
+        showResults(Results.WEB)
+        val site = WebSearch.site(q)
+        val engine = WebSearch.name(this)
+        webIcon.setImageResource(if (site != null) R.drawable.ic_globe else R.drawable.ic_search)
+        webText.text = site ?: q
+        webText.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+        webHint.text = when {
+            q.isEmpty() -> str(R.string.web_search_hint)
+            site != null -> str(R.string.open_site)
+            engine != null -> str(R.string.web_search_for, engine)
+            else -> str(R.string.web_search_for_any)
+        }
+        webBar.isClickable = q.isNotEmpty()
+    }
+
+    private fun openWeb() {
+        val q = WebSearch.query(searchInput.text.toString())
+        if (q.isNullOrEmpty() || launchCooldown) return
+        WebSearch.open(this, q) {
+            keepAllAppsOpen = false
+            launchCooldown = true
+            handler.postDelayed({ launchCooldown = false }, 600)
+        }
+    }
+
     private fun showAutoLaunch(app: AppInfo, allowAutoLaunch: Boolean) {
         bestMatch = app
         autoLaunchIcon.setImageDrawable(app.icon)
@@ -1619,6 +1745,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         if (state != Results.LIST) adapter.update(emptyList(), "")
         setAppListShown(state == Results.IDLE || state == Results.LIST)
         noMatch.visibility = if (state == Results.NO_MATCH) View.VISIBLE else View.GONE
+        webBar.visibility = if (state == Results.WEB) View.VISIBLE else View.GONE
         autoLaunchBar.visibility = if (state == Results.AUTO) View.VISIBLE else View.GONE
         if (state == Results.AUTO && prev != Results.AUTO) {
             autoLaunchBar.alpha = 0f
@@ -1638,6 +1765,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun launchApp(app: AppInfo, source: View? = null) {
         cancelAutoLaunch()
         if (launchCooldown) return
+        if (app.isActivity) { launchSavedActivity(app); return }
         // Our own entry in the list, shown when the settings button is hidden
         if (app.packageName == packageName) { startActivity(Intent(this, SettingsActivity::class.java)); return }
         keepAllAppsOpen = false
@@ -1668,6 +1796,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             AppRepository.reload(this)
             return
         }
+        handler.postDelayed({ launchCooldown = false }, 600)
+    }
+
+    /** Public activities open directly. Android refuses private ones: MinimalSF Extended opens those, with root. */
+    private fun launchSavedActivity(app: AppInfo) {
+        keepAllAppsOpen = false
+        launchCooldown = true
+        val opened = try {
+            startActivity(Intent().setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        } catch (_: SecurityException) { Extended.run(this, "open_activity", app) } catch (_: Exception) { false }
+        if (!opened) Toast.makeText(this, str(R.string.can_t_open, app.label), Toast.LENGTH_SHORT).show()
         handler.postDelayed({ launchCooldown = false }, 600)
     }
 
@@ -1713,6 +1852,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             results = Results.LIST
             setAppListShown(true)
             noMatch.visibility = View.GONE
+            webBar.visibility = View.GONE
             autoLaunchBar.visibility = View.GONE
             homeTipView.visibility = View.GONE
             cancelAutoLaunch()
@@ -1726,10 +1866,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         searchInput.clearFocus()
     }
 
-    private fun showKeyboard() {
+    private fun showKeyboard(overAllApps: Boolean = false) {
         searchInput.requestFocus()
         searchInput.post {
-            if (hasWindowFocus() && !showingAllApps) WindowCompat.getInsetsController(window, searchInput).show(WindowInsetsCompat.Type.ime())
+            if (hasWindowFocus() && (overAllApps || !showingAllApps)) WindowCompat.getInsetsController(window, searchInput).show(WindowInsetsCompat.Type.ime())
         }
     }
 
