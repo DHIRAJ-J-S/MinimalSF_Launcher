@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 [![Downloads](https://img.shields.io/github/downloads/DHIRAJ-J-S/MinimalSF_Launcher/total?label=downloads)](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
-[![VirusTotal: v1.3.4, 0 detections](https://img.shields.io/badge/VirusTotal-v1.3.4%20%C2%B7%200%20detections-brightgreen?logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/5b6eedec32be2d344e61ec73a7e75c87b429ae214d95aaf14c9a5caa84d8a905/detection)
+[![VirusTotal: v1.3.5, 0 detections](https://img.shields.io/badge/VirusTotal-v1.3.5%20%C2%B7%200%20detections-brightgreen?logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/d95fc58ef697524c5e4a4bb51e269efb09251050e5f3700c64253b662986ae1f/detection)
 
 ⭐ **Like MinimalSF? Star the repo** - it helps more people find it.
 
@@ -163,7 +163,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 - 🚫 **Zero location** - no GPS or location access
 - 💾 All data stored locally on device in SharedPreferences
 - 🔓 Full source code available for audit
-- 🧪 Release APKs scanned on [VirusTotal](https://www.virustotal.com/gui/file/5b6eedec32be2d344e61ec73a7e75c87b429ae214d95aaf14c9a5caa84d8a905/detection): 0 detections (v1.3.4)
+- 🧪 Release APKs scanned on [VirusTotal](https://www.virustotal.com/gui/file/d95fc58ef697524c5e4a4bb51e269efb09251050e5f3700c64253b662986ae1f/detection): 0 detections (v1.3.5)
 
 ---
 
