@@ -231,15 +231,15 @@ h3 { margin: 0; font: 400 13px var(--mono); letter-spacing: .06em; color: var(--
 /* phone */
 .hero-phone { position: relative; justify-self: center; width: min(100%, 320px, calc((100vh - 120px) / 2.2)); }
 .phone {
-  position: relative; aspect-ratio: 480 / 1020; border-radius: 42px; padding: 10px;
+  position: relative; border-radius: 42px; padding: 10px;
   background: linear-gradient(145deg, #2b2b2b, #0c0c0c 40%, #1b1b1b);
   box-shadow: inset 0 0 0 1px #3a3a3a, 0 50px 120px -40px rgba(255,255,255,.18), 0 0 0 1px #000;
   transform: perspective(1400px) rotateY(-14deg) rotateX(4deg);
   transition: transform 1.2s var(--ease);
 }
-.phone::after { content: ""; position: absolute; top: 18px; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #000; box-shadow: inset 0 0 0 2px #1a1a1a; }
+.phone::after { content: ""; position: absolute; top: calc(10px + 2.2%); left: calc(10px + 8%); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #000; box-shadow: inset 0 0 0 2px #1a1a1a; }
 .hero-phone:hover .phone { transform: perspective(1400px) rotateY(-4deg) rotateX(1deg); }
-.phone video { width: 100%; height: 100%; object-fit: cover; border-radius: 33px; background: #000; }
+.phone video { width: 100%; aspect-ratio: 9 / 20; object-fit: cover; border-radius: 33px; background: #000; }
 .phone-note { margin: 18px 0 0; text-align: center; font: 11px var(--mono); color: var(--ink-3); letter-spacing: .08em; }
 
 @media (max-width: 900px) {
@@ -259,7 +259,7 @@ h3 { margin: 0; font: 400 13px var(--mono); letter-spacing: .06em; color: var(--
   .hero-copy .tryit { grid-column: 2; grid-row: 1 / span 2; margin-top: clamp(16px, 2.6vh, 28px); max-width: none; }
 }
 
-.rail figure.vid video { width: 100%; aspect-ratio: 480 / 1020; object-fit: cover; border-radius: 22px; border: 1px solid var(--line-2); background: #000; }
+.rail figure.vid video { width: 100%; aspect-ratio: 9 / 20; object-fit: cover; border-radius: 22px; border: 1px solid var(--line-2); background: #000; }
 
 /* ---------- ticker ---------- */
 .ticker { border-block: 1px solid var(--line); overflow: hidden; padding: 18px 0; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
