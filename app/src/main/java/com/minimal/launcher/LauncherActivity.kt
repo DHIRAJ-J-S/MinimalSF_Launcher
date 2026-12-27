@@ -140,7 +140,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private var activeController: MediaController? = null
     private var musicNeedsAccess = false
     private val mediaCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = displayMeta(metadata)
+        override fun onMetadataChanged(metadata: MediaMetadata?) { displayMeta(metadata); updatePlayIcon(activeController?.playbackState) }
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             updatePlayIcon(state)
             onMusicStateChanged()
@@ -265,11 +265,13 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         })
 
         adapter = AppAdapter(
-            onClick = { app, view -> launchApp(app, view) },
-            onLongClick = { app -> showAppOptions(app) }
+            onClick = { app, view -> if (command == null) launchApp(app, view) else runCommand(app) },
+            onLongClick = { app -> showAppOptions(app) },
+            onFolder = { name, long -> if (long) showFolderOptions(name) else toggleFolder(name) }
         )
         appList.layoutManager = LinearLayoutManager(this)
         appList.adapter = adapter
+        appList.addItemDecoration(FolderLook.Lines(adapter, resources.displayMetrics.density))
         appList.defaultFocusHighlightEnabled = false
         appList.itemAnimator = null
         appList.setHasFixedSize(true)
@@ -285,6 +287,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             val enter = actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
                 (hardwareEnter && event?.action == KeyEvent.ACTION_DOWN)
             if (enter && results == Results.WEB) openWeb()
+            else if (enter && command != null) bestMatch?.let { runCommand(it) }
             else if (enter) bestMatch?.let { launchApp(it, if (results == Results.AUTO) autoLaunchIcon else null) }
             // Also swallow Enter's key-up: unhandled, Android moves focus down to the results list.
             // It lands here after a hardware Enter in the todo box, which moves focus to search.
@@ -314,6 +317,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         screenTimeText.setOnClickListener { onScreenTimeClick() }
         settingsBtn.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        settingsBtn.setOnLongClickListener {
+            if (Prefs.longPressSettings(this)) try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+            Prefs.longPressSettings(this)
         }
         todoTitle.setOnClickListener { Prefs.setTodoFolded(this, !Prefs.todoFolded(this)); showingDone = false; updateTodos() }
         todoDoneBtn.setOnClickListener { showingDone = !showingDone; updateTodos(); todoList.scrollToPosition(0) }
@@ -356,6 +363,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             override fun handleOnBackPressed() {
                 // Home screen: back only closes things, never leaves
                 when {
+                    showingAllApps && openFolder != null -> toggleFolder(openFolder!!)
                     showingAllApps -> closeAllApps()
                     searchInput.text.isNotEmpty() -> searchInput.text.clear()
                 }
@@ -382,7 +390,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         refreshBuiltInShortcuts()
         // Refresh whatever is on screen. Only auto-launch if the user is actively on the home screen
         // (e.g. typed before the first load finished), not because a package changed in the background.
-        if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
+        if (showingAllApps) showAllAppsRows()
         else filterApps(searchInput.text.toString(), allowAutoLaunch = hasWindowFocus())
 
         if (Prefs.isFirstLaunch(this)) { Prefs.setFirstLaunchDone(this); showFirstLaunchSetup() }
@@ -521,7 +529,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         homeTipView.text = listOf(Prefs.Gesture.SWIPE_DOWN to "pull down", Prefs.Gesture.DOUBLE_TAP to "double tap")
             .mapNotNull { (g, verb) ->
                 Prefs.gesture(this, g).takeIf { it.isNotEmpty() }?.let { "$verb: ${GestureActions.label(this, it).lowercase()}" }
-            }.joinToString("\n\n").let { if (it.isEmpty()) it else it + "\n\n" + str(R.string.close_tip) }
+            }.joinToString("\n").let { if (it.isEmpty()) it else it + "\n\n" + str(R.string.close_tip) }
         // Tapping the tip closes it for good, like using one of the gestures does
         homeTipView.setOnClickListener { dismissHomeTip() }
         homeTipView.visibility = if (homeTipWanted(results)) View.VISIBLE else View.GONE
@@ -657,7 +665,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         updateHomeTip()
         clockFormat = null
         updateClock()
-        if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
+        if (showingAllApps) showAllAppsRows()
         // The floating keyboard side may have changed
         ViewCompat.requestApplyInsets(rootLayout)
     }
@@ -697,7 +705,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         todoSection.setBackgroundColor(solid)
         navGroup.setBackgroundColor(solid)
         val bar = if (on) Color.argb(0x99, Color.red(Theme.bg), Color.red(Theme.bg), Color.red(Theme.bg)) else getColor(R.color.search_bg)
-        musicBar.setBackgroundColor(bar)
+        // In the light theme a second band looked patchy next to the todo section; the dim there is enough
+        musicBar.setBackgroundColor(if (on && Theme.light) solid else bar)
+        // Dark text on a dark wallpaper: the middle is barely dimmed in the light theme
+        homeTipView.setBackgroundColor(if (on && Theme.light) bar else Color.TRANSPARENT)
         musicTipView.setBackgroundColor(bar)
         (searchInput.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(bar)
 
@@ -1047,7 +1058,8 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     }
 
     private fun pickController(ctrls: List<MediaController>?): MediaController? =
-        ctrls?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: ctrls?.firstOrNull()
+        ctrls?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: ctrls?.firstOrNull { it.metadata != null } ?: ctrls?.firstOrNull()
 
     private fun bindController(c: MediaController?) {
         if (activeController?.sessionToken != c?.sessionToken) {
@@ -1056,7 +1068,7 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             c?.registerCallback(mediaCallback, handler)
         }
         onMusicStateChanged()
-        if (c == null) { musicTitle.text = str(R.string.no_music_playing); musicIconView.setImageResource(R.drawable.ic_music); return }
+        if (c == null) { musicTitle.text = str(R.string.no_music_playing); setMusicIcon(R.drawable.ic_music); return }
         displayMeta(c.metadata)
         updatePlayIcon(c.playbackState)
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) showMusicTip()
@@ -1071,7 +1083,21 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     private fun updatePlayIcon(s: PlaybackState?) {
         // Drawn icons, not ▶/⏸ characters: Samsung's font forces ⏸ to a colour emoji
-        musicIconView.setImageResource(if (s?.state == PlaybackState.STATE_PLAYING) R.drawable.ic_pause else R.drawable.ic_play)
+        handler.removeCallbacks(showPaused)
+        if (s?.state == PlaybackState.STATE_PLAYING) setMusicIcon(R.drawable.ic_pause)
+        else if (activeController?.metadata == null) setMusicIcon(R.drawable.ic_music)
+        // Players report a pause while they load the next song: only one that lasts is shown
+        else if (musicIcon == R.drawable.ic_pause && s != null)
+            handler.postDelayed(showPaused, if (android.os.SystemClock.uptimeMillis() - skippedAt < 5000) 2000 else 500)
+        else setMusicIcon(R.drawable.ic_play)
+    }
+
+    private var musicIcon = 0
+    private var skippedAt = -5000L
+    private val showPaused = Runnable { setMusicIcon(R.drawable.ic_play) }
+    private fun setMusicIcon(res: Int) {
+        handler.removeCallbacks(showPaused)
+        musicIcon = res; musicIconView.setImageResource(res)
     }
 
     /** Playing, or about to (buffering): "only when music is playing" keeps the bar for both. */
@@ -1102,11 +1128,13 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     private fun togglePlayPause() {
         val c = activeController ?: return
-        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) { c.transportControls.pause(); musicIconView.setImageResource(R.drawable.ic_play) }
-        else { c.transportControls.play(); musicIconView.setImageResource(R.drawable.ic_pause) }
+        // A player that's open with nothing loaded has nothing to resume, and says nothing when asked to play
+        if (c.metadata == null && c.playbackState?.state != PlaybackState.STATE_PLAYING) { openMusicPlayer(); return }
+        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) { c.transportControls.pause(); setMusicIcon(R.drawable.ic_play) }
+        else { c.transportControls.play(); setMusicIcon(R.drawable.ic_pause) }
     }
-    private fun skipNext() { activeController?.transportControls?.skipToNext() }
-    private fun skipPrev() { activeController?.transportControls?.skipToPrevious() }
+    private fun skipNext() { skippedAt = android.os.SystemClock.uptimeMillis(); activeController?.transportControls?.skipToNext() }
+    private fun skipPrev() { skippedAt = android.os.SystemClock.uptimeMillis(); activeController?.transportControls?.skipToPrevious() }
     private fun openMusicPlayer() {
         activeController?.let { c -> packageManager.getLaunchIntentForPackage(c.packageName)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(it); return } }
         try { startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
@@ -1192,7 +1220,12 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         fun shown(on: Boolean) = if (on) View.VISIBLE else View.GONE
         // Hiding the box you're typing in would leave the keyboard without one
         if ((folded || showingDone) && todoInput.hasFocus()) searchInput.requestFocus()
-        todoTitle.text = str(if (showingDone) R.string.completed_tasks else R.string.todo) + if (folded) " ▸" else " ▾"
+        // The arrow is drawn as an icon over its character: fonts draw these tiny
+        val title = str(if (showingDone) R.string.completed_tasks else R.string.todo) + if (folded) " ▸" else " ▾"
+        todoTitle.text = android.text.SpannableString(title).apply {
+            val arrow = getDrawable(if (folded) R.drawable.ic_folded else R.drawable.ic_unfolded)!!.mutate()
+            setSpan(IconSpan(arrow), length - 1, length, 0)
+        }
         ViewCompat.replaceAccessibilityAction(todoTitle, AccessibilityActionCompat.ACTION_CLICK,
             str(if (folded) R.string.unfold_todo else R.string.fold_todo), null)
         todoList.visibility = shown(!folded)
@@ -1318,16 +1351,17 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         val extActions = all.filter { it.id in ext.mainActions }
         val rest = all.filter { it.id !in ext.mainActions }
         val menu = listOfNotNull(
-            if (!Prefs.menuShows(this, "menu_app_info")) null else Entry(str(R.string.app_info), R.drawable.ic_info) { keepAllAppsOpen = showingAllApps; try { getSystemService(LauncherApps::class.java)?.startAppDetailsActivity(app.component, app.user, null, null) } catch (_: Exception) {} },
-            if (!app.canUninstall || !Prefs.menuShows(this, "menu_uninstall")) null else Entry(str(R.string.uninstall), R.drawable.ic_uninstall) { keepAllAppsOpen = showingAllApps; try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")).putExtra(Intent.EXTRA_USER, app.user)) } catch (_: Exception) {} },
+            if (!Prefs.menuShows(this, "menu_app_info")) null else Entry(str(R.string.app_info), R.drawable.ic_info) { openAppInfo(app) },
+            if (!app.canUninstall || !Prefs.menuShows(this, "menu_uninstall")) null else Entry(str(R.string.uninstall), R.drawable.ic_uninstall) { uninstall(app) },
             if (!Prefs.menuShows(this, "menu_keyword")) null else Entry(str(R.string.set_keyword), R.drawable.ic_keyword, trailing = currentKeyword.ifEmpty { null }) { KeywordPrompt.show(this, app.key, app.label) },
+            folderEntry(app),
         ) + extActions.map { a -> Entry(a.label, R.drawable.ic_extended, drawable = a.icon) { runExtended(app, a) } } + listOfNotNull(
             // Only with the optional MinimalSF Extended plugin installed, and some of its actions turned on
             if (!Extended.available(this) || !ext.anyAction || (split && rest.isEmpty())) null
             else Entry(str(R.string.extended), R.drawable.ic_extended) { showExtended(app, if (split) rest else null) },
             if (!Prefs.menuShows(this, "menu_hide")) null else Entry(if (isHidden) str(R.string.show_in_search) else str(R.string.hide_from_search), if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_off) {
                 Prefs.setAppHidden(this, app.key, !isHidden)
-                if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
+                if (showingAllApps) showAllAppsRows()
                 else filterApps(searchInput.text.toString(), allowAutoLaunch = false)
             }
         )
@@ -1355,13 +1389,14 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun showActivityOptions(app: AppInfo) {
         val component = app.component.flattenToString()
         val isHidden = app.key in Prefs.getHiddenApps(this)
-        val menu = listOf(
+        val menu = listOfNotNull(
             Entry(str(R.string.rename), R.drawable.ic_rename) { SavedActivities.askName(this, component, app.label, R.string.rename) },
             Entry(str(R.string.set_keyword), R.drawable.ic_keyword, trailing = Prefs.getKeywords(this)[app.key]) { KeywordPrompt.show(this, app.key, app.label) },
-            Entry(str(R.string.app_info), R.drawable.ic_info) { keepAllAppsOpen = showingAllApps; try { getSystemService(LauncherApps::class.java)?.startAppDetailsActivity(app.component, app.user, null, null) } catch (_: Exception) {} },
+            folderEntry(app),
+            Entry(str(R.string.app_info), R.drawable.ic_info) { openAppInfo(app) },
             Entry(if (isHidden) str(R.string.show_in_search) else str(R.string.hide_from_search), if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_off) {
                 Prefs.setAppHidden(this, app.key, !isHidden)
-                if (showingAllApps) adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this))
+                if (showingAllApps) showAllAppsRows()
                 else filterApps(searchInput.text.toString(), allowAutoLaunch = false)
             },
             Entry(str(R.string.remove_from_all_apps), R.drawable.ic_close) {
@@ -1584,8 +1619,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     // --- Search ---
 
     /**
-     * Ranking: label prefix → keyword prefix → word start → anywhere in label → anywhere in keyword.
-     * "starts with" mode only allows the first two. With "keyword replaces app name" on, an app that has
+     * Ranking: label prefix → keyword prefix → label prefix without punctuation ("fdroid" for F-Droid) → word
+     * start → anywhere in label → anywhere in keyword → anywhere without punctuation.
+     * "starts with" mode only allows the first three. With "keyword replaces app name" on, an app that has
      * a keyword matches on the keyword only.
      */
     private fun rank(app: AppInfo, q: String, keyword: String?, fromStart: Boolean, keywordOnly: Boolean): Int? {
@@ -1593,35 +1629,53 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         if (keywordOnly && keyword != null) return when {
             keyword.startsWith(q) -> 0
             fromStart -> null
-            keyword.contains(q) -> 3
+            keyword.contains(q) -> 4
             else -> null
         }
         val label = app.searchLabel
+        val letters = SearchText.compact(q)
         return when {
             label.startsWith(q) -> 0
             keyword?.startsWith(q) == true -> 1
+            letters.isNotEmpty() && app.compactLabel.startsWith(letters) -> LOOSE_START
             fromStart -> null
-            label.contains(" $q") -> 2
-            label.contains(q) -> 3
-            keyword?.contains(q) == true -> 4
+            label.contains(" $q") -> 3
+            label.contains(q) -> 4
+            keyword?.contains(q) == true -> 5
+            letters.isNotEmpty() && app.compactLabel.contains(letters) -> LOOSE
             else -> null
         }
     }
 
-    /** Apps first, then shortcuts (saved, and built-in ones with MinimalSF Extended), each ranked on its own. */
-    private fun searchApps(q: String, hidden: Set<String>, keywords: Map<String, String>): List<AppInfo> {
-        val (apps, shortcuts) = searchSplit(q, hidden, keywords)
-        return apps + shortcuts
+    /**
+     * Apps first, then shortcuts (saved, and built-in ones with MinimalSF Extended), each ranked on its own,
+     * then what only the fuzzy search finds. [asTyped] is false when nothing has the text as it was typed.
+     */
+    private class Found(val apps: List<AppInfo>, val shortcuts: List<AppInfo>, val fuzzy: List<AppInfo>, val asTyped: Boolean) {
+        val all = apps + shortcuts + fuzzy
     }
 
-    private fun searchSplit(q: String, hidden: Set<String>, keywords: Map<String, String>): Pair<List<AppInfo>, List<AppInfo>> {
+    private fun search(q: String, hidden: Set<String>, keywords: Map<String, String>): Found {
         val fromStart = Prefs.searchFromStart(this)
         val keywordOnly = Prefs.keywordReplacesName(this)
         fun ranked(list: List<AppInfo>) = list.mapNotNull { app ->
             if (app.key in hidden) null
             else rank(app, q, keywords[app.key], fromStart, keywordOnly)?.let { app to it }
-        }.sortedBy { it.second }.map { it.first }
-        return ranked(AppRepository.apps) to ranked(SearchShortcuts.all(this, ext.allShortcuts, hidden))
+        }.sortedBy { it.second }
+        val allShortcuts = SearchShortcuts.all(this, ext.allShortcuts, hidden)
+        val apps = ranked(AppRepository.apps)
+        val shortcuts = ranked(allShortcuts)
+        val letters = SearchText.compact(q)
+        // One letter is found wherever it is already
+        val fuzzy = if (!Prefs.searchFuzzy(this) || letters.length < 2) emptyList() else {
+            val have = (apps + shortcuts).mapTo(HashSet()) { it.first.key }
+            (AppRepository.apps + allShortcuts).mapNotNull { app ->
+                if (app.key in have || app.key in hidden || (keywordOnly && app.key in keywords)) null
+                else SearchText.fuzzy(app.searchLabel, letters)?.let { app to it.score }
+            }.sortedByDescending { it.second }.map { it.first }
+        }
+        return Found(apps.map { it.first }, shortcuts.map { it.first }, fuzzy,
+            asTyped = (apps + shortcuts).any { it.second != LOOSE && it.second != LOOSE_START })
     }
 
     /**
@@ -1635,21 +1689,31 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         else -> (apps + shortcuts).singleOrNull()
     }
 
+    /** The only match, found by the fuzzy search alone, if those may open on their own (off by default). */
+    private fun fuzzyTarget(found: Found, q: String): AppInfo? =
+        if (!Prefs.autoLaunchFuzzy(this) || SearchText.compact(q).length < 3) null
+        else found.fuzzy.singleOrNull()?.takeIf {
+            found.all.size == 1 && !(it.isShortcut && Prefs.shortcutAutoLaunch(this) == "never")
+        }
+
     /** The icon of a visible result row, for the launch animation. */
     private fun rowIcon(position: Int) = (appList.findViewHolderForAdapterPosition(position) as? AppAdapter.VH)?.icon
 
     private fun filterApps(raw: String, allowAutoLaunch: Boolean = true) {
         cancelAutoLaunch()
-        val q = SearchText.fold(raw.trim())
+        val slash = SearchCommand.parse(raw)
+        command = slash?.action
+        val q = SearchText.fold((slash?.query ?: raw).trim())
         updateCompact()
         clearBtn.visibility = if (raw.isNotEmpty()) View.VISIBLE else View.GONE
         updateSearchVisibility()
 
-        if (q.isNotEmpty() && showingAllApps) setAllAppsMode(false)
+        if ((q.isNotEmpty() || slash != null) && showingAllApps) setAllAppsMode(false)
         updateWallpaperDim()
+        if (slash != null) { showCommand(slash, q); return }
         if (q.isEmpty()) {
             bestMatch = null
-            if (showingAllApps) { adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this)); updateScrubber() }
+            if (showingAllApps) showAllAppsRows()
             else showResults(Results.IDLE)
             return
         }
@@ -1665,14 +1729,15 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
             ?: SearchShortcuts.saved(this).firstOrNull { it.key !in hidden && it.packageName !in hidden && keywords[it.key] == q }
         if (keywordMatch != null) { showAutoLaunch(keywordMatch, allowAutoLaunch); return }
 
-        val (appMatches, shortcutMatches) = searchSplit(q, hidden, keywords)
-        val matches = appMatches + shortcutMatches
+        adapter.fuzzy = Prefs.searchFuzzy(this)
+        val found = search(q, hidden, keywords)
+        val matches = found.all
 
         // "w2" opens the 2nd result for "w". Only when "w2" itself matches nothing, so an app with a
         // number in its name ("fifa 23") can still be typed out.
-        if (matches.isEmpty() && q.length > 1 && q.last() in '1'..'9') {
+        if (!found.asTyped && q.length > 1 && q.last() in '1'..'9') {
             val base = q.dropLast(1).trimEnd()
-            val results = searchApps(base, hidden, keywords)
+            val results = search(base, hidden, keywords).all
             val target = results.getOrNull(q.last() - '1')
             if (target != null) {
                 bestMatch = target
@@ -1684,9 +1749,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
         }
 
         // With auto-launch turned off (MinimalSF Extended) a single match is a normal row: tap or Enter opens it
-        val auto = if (Prefs.autoLaunchSingle(this)) autoLaunchTarget(appMatches, shortcutMatches) else null
+        val auto = if (Prefs.autoLaunchSingle(this)) autoLaunchTarget(found.apps, found.shortcuts) ?: fuzzyTarget(found, q) else null
         when {
-            matches.isEmpty() -> { bestMatch = null; showResults(Results.NO_MATCH) }
+            matches.isEmpty() -> { bestMatch = null; noMatch.text = str(R.string.no_match); showResults(Results.NO_MATCH) }
             auto != null -> showAutoLaunch(auto, allowAutoLaunch)
             else -> {
                 bestMatch = matches[0]
@@ -1695,6 +1760,49 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
                 showResults(Results.LIST)
             }
         }
+    }
+
+    // What "/i", "/d" or "/k" in the search bar does to the app that's picked; null opens it
+    private var command: SearchCommand.Action? = null
+
+    /** "/" typed first: the matches as a list, and nothing happens without Enter or a tap. */
+    private fun showCommand(slash: SearchCommand, q: String) {
+        val hidden = Prefs.getHiddenApps(this)
+        val keywords = Prefs.getKeywords(this).mapValues { SearchText.fold(it.value) }
+        adapter.fuzzy = Prefs.searchFuzzy(this)
+        // Uninstall and the rest are for apps, not for their shortcuts
+        val matches = if (q.isEmpty()) emptyList() else search(q, hidden, keywords)
+            .let { if (slash.action == null) it.all else it.all.filterNot { m -> m.isShortcut } }
+            .sortedByDescending { keywords[it.key] == q }
+        bestMatch = matches.firstOrNull()
+        if (matches.isEmpty()) {
+            noMatch.text = str(if (q.isEmpty()) R.string.command_hint else R.string.no_match)
+            showResults(Results.NO_MATCH)
+            return
+        }
+        adapter.update(matches, q, hidden, newNote = slash.action?.let { str(it.label) }, newNumbers = false)
+        appList.scrollToPosition(0)
+        showResults(Results.LIST)
+    }
+
+    private fun runCommand(app: AppInfo) {
+        when (command) {
+            SearchCommand.Action.INFO -> openAppInfo(app)
+            SearchCommand.Action.UNINSTALL -> if (app.canUninstall) uninstall(app)
+                else Toast.makeText(this, str(R.string.can_t_uninstall, app.label), Toast.LENGTH_SHORT).show()
+            SearchCommand.Action.KEYWORD -> KeywordPrompt.show(this, app.key, app.label)
+            null -> {}
+        }
+    }
+
+    private fun openAppInfo(app: AppInfo) {
+        keepAllAppsOpen = showingAllApps
+        try { getSystemService(LauncherApps::class.java)?.startAppDetailsActivity(app.component, app.user, null, null) } catch (_: Exception) {}
+    }
+
+    private fun uninstall(app: AppInfo) {
+        keepAllAppsOpen = showingAllApps
+        try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")).putExtra(Intent.EXTRA_USER, app.user)) } catch (_: Exception) {}
     }
 
     /** The keyboard a browser's address bar gets, which adds no space after a dot. */
@@ -1815,10 +1923,78 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     override fun openAllApps() {
         setAllAppsMode(true)
         if (searchInput.text.isNotEmpty()) searchInput.text.clear()
-        adapter.update(AppRepository.apps, "", Prefs.getHiddenApps(this))
+        openFolder = null
+        showAllAppsRows()
         appList.scrollToPosition(0)
-        updateScrubber()
         hideKeyboard()
+    }
+
+    private var openFolder: String? = null
+
+    private fun showAllAppsRows() {
+        val columns = (appList.layoutManager as? GridLayoutManager)?.spanCount ?: 0
+        val atTop = !appList.canScrollVertically(-1)
+        adapter.updateRows(AppRow.allApps(AppRepository.apps, Folders.all(this), openFolder, columns), "", Prefs.getHiddenApps(this))
+        // A new folder goes in above the first row: without this it would be just out of sight
+        if (atTop) appList.scrollToPosition(0)
+        // The lines around an open folder are drawn beside the rows, so they aren't measured with them
+        appList.invalidateItemDecorations()
+        updateScrubber()
+    }
+
+    private fun toggleFolder(name: String) { openFolder = name.takeIf { it != openFolder }; showAllAppsRows() }
+
+    private fun showFolderOptions(name: String) {
+        val folder = Folders.named(this, name) ?: return
+        val here = AppRepository.apps.filter { it.key in folder.apps }.map { it.key }.toSet()
+        val menu = listOf(
+            Entry(str(R.string.add_apps), R.drawable.ic_add) {
+                MinimalDialog.appPicker(this, str(R.string.choose_apps_for, name), AppRepository.apps, here) { picked ->
+                    // Apps that aren't listed now (a paused work profile) stay in it
+                    Folders.set(this, name, folder.apps - here + picked); showAllAppsRows()
+                }
+            },
+            Entry(str(R.string.rename), R.drawable.ic_rename) {
+                MinimalDialog.textInput(this, title = str(R.string.rename_folder), hint = str(R.string.folder_name), prefill = name) {
+                    val new = Folders.clean(it)
+                    if (new.isEmpty() || new == name) return@textInput
+                    Folders.rename(this, name, new)
+                    if (openFolder == name) openFolder = Folders.named(this, new)?.name
+                    showAllAppsRows()
+                }
+            },
+            Entry(str(R.string.delete_folder), R.drawable.ic_uninstall) {
+                MinimalDialog.confirm(this, title = str(R.string.delete_folder_named, name), message = str(R.string.delete_folder_message),
+                    positiveText = str(R.string.delete), negativeText = str(R.string.cancel),
+                    onPositive = { Folders.delete(this, name); showAllAppsRows() })
+            })
+        MinimalDialog.options(this, title = "$name/", subtitle = resources.getQuantityString(R.plurals.apps_in_folder, here.size, here.size),
+            items = menu.map { it.label }.toTypedArray(), icons = menu.map { it.icon }.toIntArray()) { menu[it].run() }
+    }
+
+    /** "add to folder" in the long press menu; the folder it's in now on the right. */
+    private fun folderEntry(app: AppInfo) = if (!Prefs.menuShows(this, "menu_folder")) null else
+        Entry(str(R.string.add_to_folder), R.drawable.ic_folder, trailing = Folders.of(this, app.key)?.let { "${it.name}/" }) { chooseFolder(app) }
+
+    private fun chooseFolder(app: AppInfo) {
+        val now = Folders.of(this, app.key)
+        val changed = { if (showingAllApps) showAllAppsRows() }
+        val new = Entry(str(R.string.new_folder), R.drawable.ic_add) {
+            MinimalDialog.textInput(this, title = str(R.string.new_folder), hint = str(R.string.folder_name)) {
+                val name = Folders.clean(it)
+                if (name.isNotEmpty()) { Folders.add(this, name, app.key); changed() }
+            }
+        }
+        val others = Folders.all(this).filter { it.name != now?.name }
+        if (now == null && others.isEmpty()) { new.run(); return }
+        val menu = others.map { f ->
+            val count = AppRepository.apps.count { it.key in f.apps }
+            Entry("${f.name}/", R.drawable.ic_folder, trailing = "$count") { Folders.add(this, f.name, app.key); changed() }
+        } + new + listOfNotNull(now?.let { f ->
+            Entry(str(R.string.remove_from_folder, f.name), R.drawable.ic_close) { Folders.remove(this, app.key); changed() }
+        })
+        MinimalDialog.options(this, title = str(R.string.add_to_folder), subtitle = app.label, items = menu.map { it.label }.toTypedArray(),
+            icons = menu.map { it.icon }.toIntArray(), trailing = menu.map { it.trailing }.toTypedArray()) { menu[it].run() }
     }
 
     /** The list and its frame go together, so a hidden list doesn't keep its share of the space. */
@@ -1829,9 +2005,9 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
 
     /** A-Z strip: all apps only, when turned on in settings and the list is long enough to need it. */
     private fun updateScrubber() {
-        val items = adapter.items
-        val wanted = showingAllApps && Prefs.showAlphabetScrubber(this) && items.size > 20
-        if (wanted) scrubber.setLabels(items.map { it.label })
+        val rows = adapter.rows
+        val wanted = showingAllApps && Prefs.showAlphabetScrubber(this) && rows.size > 20
+        if (wanted) scrubber.setLabels(rows.map { r -> r.app?.label.takeIf { r.inside == null } })
         scrubber.visibility = if (wanted && scrubber.hasLetters) View.VISIBLE else View.GONE
     }
 
@@ -1876,7 +2052,10 @@ class LauncherActivity : AppCompatActivity(), GestureActions.Host {
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
     companion object {
-        private val RED = Color.parseColor("#FF4444")
+        private val RED get() = if (Theme.light) Color.parseColor("#C62828") else Color.parseColor("#FF4444")
+        // Ranks of matches that leave out spaces and punctuation
+        private const val LOOSE_START = 2
+        private const val LOOSE = 6
         private val GREY get() = if (Theme.light) Color.parseColor("#6B6B6B") else Color.parseColor("#888888")
         private val FAINT get() = if (Theme.light) Color.parseColor("#707070") else Color.parseColor("#808080")
         private const val KEYBOARD_MIN_DOCKED_DP = 100f

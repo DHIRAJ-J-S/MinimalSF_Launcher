@@ -74,9 +74,9 @@ object Prefs {
     fun autoLaunchSingle(c: Context) = moved(c, "auto_launch_single", "auto_launch", true)
     fun setAutoLaunchSingle(c: Context, v: Boolean) { p(c).edit().putBoolean("auto_launch_single", v).apply() }
 
-    /** MinimalSF's own long press entries: "menu_shortcuts", "menu_app_info", "menu_uninstall", "menu_keyword", "menu_hide". */
+    /** MinimalSF's own long press entries: "menu_shortcuts", "menu_app_info", "menu_uninstall", "menu_keyword", "menu_folder", "menu_hide". */
     val MENU_ENTRIES = listOf("menu_shortcuts" to "app shortcuts", "menu_app_info" to "app info",
-        "menu_uninstall" to "uninstall", "menu_keyword" to "set keyword", "menu_hide" to "hide from search")
+        "menu_uninstall" to "uninstall", "menu_keyword" to "set keyword", "menu_folder" to "add to folder", "menu_hide" to "hide from search")
     fun menuShows(c: Context, id: String) = moved(c, "show_$id", id, true)
     fun setMenuShows(c: Context, id: String, v: Boolean) { p(c).edit().putBoolean("show_$id", v).apply() }
 
@@ -105,6 +105,9 @@ object Prefs {
     fun setShowAllAppsButton(c: Context, v: Boolean) { p(c).edit().putBoolean("show_all_apps_button", v).apply() }
 
     fun showSettingsButton(c: Context) = p(c).getBoolean("show_settings_button", true)
+    /** Holding the settings button opens the phone's settings. */
+    fun longPressSettings(c: Context) = p(c).getBoolean("long_press_settings", true)
+    fun setLongPressSettings(c: Context, v: Boolean) { p(c).edit().putBoolean("long_press_settings", v).apply() }
     fun setShowSettingsButton(c: Context, v: Boolean) { p(c).edit().putBoolean("show_settings_button", v).apply() }
 
     // "both", "icon", "text"
@@ -262,6 +265,10 @@ object Prefs {
         p(c).edit().putStringSet(HIDDEN_KEY, set).apply()
     }
 
+    // --- Folders in all apps, as JSON (see Folders) ---
+    fun folders(c: Context): String = p(c).getString("folders", "") ?: ""
+    fun setFolders(c: Context, v: String) { p(c).edit().putString("folders", v).apply() }
+
     // --- Font ---
     // "mono" (default), "clean", "system" (phone's font), "custom"
     fun fontStyle(c: Context): String = p(c).getString("font_style", "mono") ?: "mono"
@@ -296,9 +303,16 @@ object Prefs {
     fun setWebSearchUrl(c: Context, v: String) { p(c).edit().putString("web_search_url", v).apply() }
 
     // Search mode: true = match from beginning only, false = match anywhere
-    fun searchFromStart(c: Context) = p(c).getBoolean("search_from_start", true)
+    fun searchFromStart(c: Context) = p(c).getBoolean("search_from_start", true) && !searchFuzzy(c)
+    /** Like "contains", and also finds letters that are apart ("owa" for Open in WhatsApp). */
+    fun searchFuzzy(c: Context) = p(c).getBoolean("search_fuzzy", false)
+    /** Opens the only match even when just the fuzzy search found it, from 3 letters on. Off by default. */
+    fun autoLaunchFuzzy(c: Context) = p(c).getBoolean("auto_launch_fuzzy", false)
+    fun setAutoLaunchFuzzy(c: Context, on: Boolean) { p(c).edit().putBoolean("auto_launch_fuzzy", on).apply() }
     /** An app with a keyword is searched by the keyword alone, not its name. Off by default. */
     fun keywordReplacesName(c: Context) = p(c).getBoolean("keyword_replaces_name", false)
     fun setKeywordReplacesName(c: Context, on: Boolean) { p(c).edit().putBoolean("keyword_replaces_name", on).apply() }
-    fun setSearchFromStart(c: Context, v: Boolean) { p(c).edit().putBoolean("search_from_start", v).apply() }
+    fun setSearchMatching(c: Context, fromStart: Boolean, fuzzy: Boolean) {
+        p(c).edit().putBoolean("search_from_start", fromStart).putBoolean("search_fuzzy", fuzzy).apply()
+    }
 }

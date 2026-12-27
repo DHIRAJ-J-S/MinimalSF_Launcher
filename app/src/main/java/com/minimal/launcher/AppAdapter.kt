@@ -19,35 +19,48 @@ import androidx.recyclerview.widget.RecyclerView
 
 class AppAdapter(
     private val onClick: (AppInfo, View) -> Unit,
-    private val onLongClick: (AppInfo) -> Unit = {}
+    private val onLongClick: (AppInfo) -> Unit = {},
+    private val onFolder: (name: String, long: Boolean) -> Unit = { _, _ -> }
 ) : RecyclerView.Adapter<AppAdapter.VH>() {
 
-    private var apps: List<AppInfo> = emptyList()
+    var rows: List<AppRow> = emptyList()
+        private set
     private var query: String = ""
     private var hidden: Set<String> = emptySet()
     private var typeface: Typeface = Typeface.MONOSPACE
     private var sizeMultiplier: Float = 1f
     private var grid = false
-    private var showIcons = true
+    var showIcons = true
+        private set
+    private var note: String? = null
+    private var numbers = true
+    /** Highlight letters that are apart, as the fuzzy search finds them. */
+    var fuzzy = false
+    /** With a set here every row says whether it's in it, to choose several apps. */
+    var picked: Set<String>? = null
+        set(v) { field = v; notifyItemRangeChanged(0, rows.size) }
 
-    val items: List<AppInfo> get() = apps
+    /** Search results or a plain list. [newNote] goes on the first row: what Enter does to it ("/i"). */
+    fun update(newApps: List<AppInfo>, newQuery: String, newHidden: Set<String> = hidden, newNote: String? = null, newNumbers: Boolean = true) =
+        updateRows(newApps.map { AppRow(it) }, newQuery, newHidden, newNote, newNumbers)
 
-    fun update(newApps: List<AppInfo>, newQuery: String, newHidden: Set<String> = hidden) {
-        val old = apps
+    fun updateRows(newRows: List<AppRow>, newQuery: String, newHidden: Set<String> = hidden, newNote: String? = null, newNumbers: Boolean = true) {
+        val old = rows
         val oldHidden = hidden
         val q = SearchText.fold(newQuery)
         // Highlight depends on the query, so a changed query must rebind rows that stay put
-        val queryChanged = q != query
-        apps = newApps; query = q; hidden = newHidden
-        if (old.isEmpty() && newApps.isEmpty()) return
+        val queryChanged = q != query || newNote != note || newNumbers != numbers
+        rows = newRows; query = q; hidden = newHidden; note = newNote; numbers = newNumbers
+        if (old.isEmpty() && newRows.isEmpty()) return
         DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = old.size
-            override fun getNewListSize() = newApps.size
-            override fun areItemsTheSame(o: Int, n: Int) = old[o].key == newApps[n].key
+            override fun getNewListSize() = newRows.size
+            override fun areItemsTheSame(o: Int, n: Int) = old[o].key == newRows[n].key
             override fun areContentsTheSame(o: Int, n: Int): Boolean {
-                val a = old[o]; val b = newApps[n]
+                val a = old[o]; val b = newRows[n]
                 // A search result's number is its position, so a row that moved must rebind too
-                return !queryChanged && (q.isEmpty() || o == n) && a.label == b.label && a.icon === b.icon &&
+                return !queryChanged && (q.isEmpty() || o == n) && a.app?.label == b.app?.label && a.app?.icon === b.app?.icon &&
+                    a.open == b.open && a.inside == b.inside && a.apps.map { it.key } == b.apps.map { it.key } &&
                     (a.key in oldHidden) == (b.key in newHidden)
             }
         }, false).dispatchUpdatesTo(this)
@@ -56,7 +69,7 @@ class AppAdapter(
     fun setTypeface(tf: Typeface, mult: Float) {
         if (tf == typeface && mult == sizeMultiplier) return
         typeface = tf; sizeMultiplier = mult
-        notifyItemRangeChanged(0, apps.size)
+        notifyItemRangeChanged(0, rows.size)
     }
 
     /** Cells instead of rows. The caller swaps the list's layout manager to match. */
@@ -70,7 +83,7 @@ class AppAdapter(
     fun setShowIcons(on: Boolean) {
         if (on == showIcons) return
         showIcons = on
-        notifyItemRangeChanged(0, apps.size)
+        notifyItemRangeChanged(0, rows.size)
     }
 
     override fun getItemViewType(position: Int) = if (grid) VIEW_GRID else VIEW_ROW
@@ -81,8 +94,21 @@ class AppAdapter(
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val app = apps[position]
-        holder.icon.setImageDrawable(app.icon)
+        val row = rows[position]
+        val app = row.app
+        val v = holder.itemView
+        // A gap in the grid keeps its place but shows nothing
+        val gap = app == null && row.folder == null
+        v.visibility = if (gap) View.INVISIBLE else View.VISIBLE
+        if (row.folder != null) {
+            val d = v.resources.displayMetrics.density
+            holder.icon.setImageBitmap(FolderLook.icon(row.apps, row.open, ((if (grid) 44 else 34) * d).toInt(), d))
+        } else holder.icon.setImageDrawable(app?.icon)
+        val inset = if (row.inside == null || grid) 4 else if (showIcons) 50 else 36
+        if (!grid) v.setPaddingRelative((inset * v.resources.displayMetrics.density).toInt(), v.paddingTop, v.paddingEnd, v.paddingBottom)
+        v.contentDescription = row.folder?.let {
+            "$it, ${str(R.string.folder)}, ${v.resources.getQuantityString(R.plurals.apps_in_folder, row.apps.size, row.apps.size)}"
+        }
         holder.icon.colorFilter = if (colourIcons) null else GRAYSCALE
         holder.icon.visibility = if (grid || showIcons) View.VISIBLE else View.GONE
 
@@ -90,21 +116,42 @@ class AppAdapter(
         wallpaperStyle(holder.name) // not the badge: black on a white chip
         holder.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, (if (grid) 11f else 14f) * sizeMultiplier)
 
-        val name = app.label
+        val name = app?.label ?: row.folder?.let { "$it/" } ?: ""
         // Folding keeps every letter in its place, so the match is at the same position in the label. A label
         // with accents stored as separate characters gets shorter: its match isn't highlighted
         val folded = if (query.isEmpty()) "" else SearchText.fold(name)
-        val idx = if (query.isEmpty() || folded.length != name.length) -1 else folded.indexOf(query)
-        holder.name.text = if (idx >= 0) {
+        val at = when {
+            row.open -> name.indices.toList().toIntArray()
+            query.isEmpty() || folded.length != name.length -> null
+            else -> SearchText.highlight(folded, query, fuzzy)
+        }
+        holder.name.text = if (at != null) {
             SpannableString(name).apply {
-                setSpan(ForegroundColorSpan(Theme.fg), idx, idx + query.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(StyleSpan(Typeface.BOLD), idx, idx + query.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                for (i in at) {
+                    setSpan(ForegroundColorSpan(Theme.fg), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(StyleSpan(Typeface.BOLD), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
             }
         } else name
 
+        // On the right of a row: how many apps a folder has, what "/i" will do, or whether an app is chosen
+        holder.side?.let { side ->
+            val text = when {
+                row.folder != null -> row.apps.size.toString()
+                picked != null -> if (app != null && app.key in picked!!) "[x]" else "[ ]"
+                position == 0 -> note
+                else -> null
+            }
+            side.visibility = if (text == null) View.GONE else View.VISIBLE
+            side.text = text
+            side.typeface = typeface
+            side.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * sizeMultiplier)
+            wallpaperStyle(side)
+        }
+
         // Only single digits: typing "1" of a "12" would already have opened the first app
         holder.badge?.let { badge ->
-            if (query.isNotEmpty() && position < MAX_BADGES) {
+            if (numbers && query.isNotEmpty() && position < MAX_BADGES) {
                 badge.visibility = View.VISIBLE
                 badge.typeface = Typeface.create(typeface, Typeface.BOLD)
                 badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * sizeMultiplier)
@@ -115,23 +162,23 @@ class AppAdapter(
         }
 
         // Hidden apps still show in "all apps" (so they can be launched/unhidden) but dimmed
-        holder.itemView.alpha = if (app.key in hidden) 0.35f else 1f
+        holder.itemView.alpha = if (app != null && app.key in hidden) 0.35f else 1f
     }
 
-    override fun getItemCount() = apps.size
+    override fun getItemCount() = rows.size
 
     inner class VH(v: View) : RecyclerView.ViewHolder(v) {
         val icon: ImageView = v.findViewById(R.id.appIcon)
         val name: TextView = v.findViewById(R.id.appName)
         val badge: TextView? = v.findViewById(R.id.appBadge)
+        val side: TextView? = v.findViewById(R.id.appSide)
 
         init {
-            v.setOnClickListener { appAt()?.let { onClick(it, icon) } }
-            v.setOnLongClickListener { appAt()?.let { onLongClick(it) }; true }
+            v.setOnClickListener { row()?.let { r -> r.app?.let { onClick(it, icon) } ?: r.folder?.let { onFolder(it, false) } } }
+            v.setOnLongClickListener { row()?.let { r -> r.app?.let(onLongClick) ?: r.folder?.let { onFolder(it, true) } }; true }
         }
 
-        private fun appAt(): AppInfo? =
-            bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION && it < apps.size }?.let { apps[it] }
+        private fun row(): AppRow? = rows.getOrNull(bindingAdapterPosition)
     }
 
     companion object {

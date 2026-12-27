@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.3.6
+
+### New
+- **Folders in all apps** - long press an app > add to folder. They sit at the top of the list or grid and open in place; long press one to add apps, rename or delete it. Backups include them (#25).
+- **`/` commands** - `/name` finds an app without opening it, `/i name` opens app info, `/d name` uninstalls, `/k name` sets a keyword. Nothing happens until Enter or a tap (#27).
+- **Fuzzy search** - a third choice in settings > search & keyboard > search matching: "owa" finds Open in WhatsApp. A lone fuzzy match can open by itself from 3 letters on; that's off by default (#28).
+- **Hold the settings button** to open the phone's settings. Turn it off in settings > home screen.
+
+### Changed
+- **Search** ignores spaces and punctuation: "fdroid" finds F-Droid (#28).
+- **Light theme** - easier to read over dark wallpapers: a light band behind the tips, a darker red for important tasks, and the now playing bar matches the todo section.
+- **Home screen** - icons, number badges and todo buttons line up with the search box; bigger todo arrow.
+- **A-Z strip** - easier to read over a wallpaper.
+- **Menus and dialogs** - one width and spacing, slider numbers under their stops, and "download font" and "import from file" no longer look like font choices.
+- **Settings** - long names no longer cut off the value next to them; the back button is easier to hit.
+
+### Fixed
+- The play / pause icon no longer flips while the next song loads.
+- With two music apps open and nothing playing, the now playing bar shows the one that has a song.
+- With a music player open and nothing loaded, tapping the now playing bar opens the player instead of showing a pause icon.
+- "all apps" no longer wraps in landscape with large text.
+- "default launcher" no longer shows as set while another launcher is the default (Android 10+).
+
 ## v1.3.5
 
 ### New

@@ -176,6 +176,7 @@
     <string name="a_z_scrubber_in_all">a-z scrubber in all apps</string>
     <string name="show_all_apps_button">show all apps button</string>
     <string name="show_settings_button">show settings button</string>
+    <string name="hold_settings_for_phone_settings">hold settings for phone settings</string>
     <string name="icon_text">icon + text</string>
     <string name="icon_only">icon only</string>
     <string name="text_only">text only</string>
@@ -221,11 +222,11 @@
     <string name="open_keyboard">open keyboard</string>
     <string name="close_keyboard">close keyboard</string>
     <string name="back_up_settings">backup/restore settings</string>
-    <string name="back_up_what_is_saved">settings, gestures, keywords, hidden apps, saved shortcuts and activities. todos and imported fonts aren\'t included</string>
+    <string name="back_up_what_is_saved">settings, gestures, keywords, folders, hidden apps, saved shortcuts and activities. todos and imported fonts aren\'t included</string>
     <string name="export_to_a_file">export to a file</string>
     <string name="import_from_a_file">import from a file</string>
     <string name="import_settings">import settings?</string>
-    <string name="this_replaces_your_current_settings">this replaces your current settings, gestures, keywords, hidden apps, saved shortcuts and activities.</string>
+    <string name="this_replaces_your_current_settings">this replaces your current settings, gestures, keywords, folders, hidden apps, saved shortcuts and activities.</string>
     <string name="import_button">import</string>
     <string name="settings_exported">settings exported</string>
     <string name="settings_imported">settings imported</string>
@@ -256,4 +257,25 @@
     <string name="done_undo">done · undo</string>
     <string name="fold_todo">hide tasks</string>
     <string name="unfold_todo">show tasks</string>
+    <string name="fuzzy">[fuzzy]</string>
+    <string name="auto_launch_a_fuzzy_match">auto-launch a fuzzy match</string>
+    <string name="fuzzy_explained">fuzzy - \"owa\" finds open in whatsapp</string>
+    <string name="command_hint">/name  show without opening\n\n/i name  app info\n/d name  uninstall\n/k name  set keyword</string>
+    <string name="can_t_uninstall">%1$s can\'t be uninstalled</string>
+    <string name="add_to_folder">add to folder</string>
+    <string name="folder">folder</string>
+    <string name="new_folder">new folder</string>
+    <string name="folder_name">name</string>
+    <string name="remove_from_folder">remove from %1$s/</string>
+    <string name="add_apps">add apps</string>
+    <string name="choose_apps_for">apps in %1$s/</string>
+    <string name="rename_folder">rename folder</string>
+    <string name="delete_folder">delete folder</string>
+    <string name="delete_folder_named">delete %1$s/?</string>
+    <string name="delete_folder_message">the apps stay installed and go back to the list.</string>
+    <string name="delete">delete</string>
+    <plurals name="apps_in_folder">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
 </resources>

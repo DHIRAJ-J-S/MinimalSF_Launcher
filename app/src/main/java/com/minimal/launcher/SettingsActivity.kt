@@ -4,13 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.SpannableStringBuilder
-import android.text.style.ReplacementSpan
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
@@ -112,12 +107,9 @@ class SettingsActivity : AppCompatActivity() {
      */
     private fun setStateIcon(stateView: TextView, res: Int) {
         val d = ContextCompat.getDrawable(this, res)?.mutate() ?: return
-        val size = (stateView.textSize * 1.3f).toInt()
-        d.setBounds(0, 0, size, size)
-        d.setTint(stateView.currentTextColor)
         // No space after it: the icon's own padding already spaces it like the "[" before it
         val value = stateView.text.toString().removePrefix("[")
-        stateView.text = SpannableStringBuilder("[").append(" ", CenteredIconSpan(d), 0).append(value)
+        stateView.text = SpannableStringBuilder("[").append(" ", IconSpan(d), 0).append(value)
     }
 
     private fun divider() = View(this).apply {
@@ -202,8 +194,16 @@ class SettingsActivity : AppCompatActivity() {
             )
         }
         toggle(str(R.string.auto_launch_a_single_match), { Prefs.autoLaunchSingle(this) }) { Prefs.setAutoLaunchSingle(this, it) }
-        row(str(R.string.search_matching), { if (Prefs.searchFromStart(this)) str(R.string.starts_with) else str(R.string.contains) }) {
-            Prefs.setSearchFromStart(this, !Prefs.searchFromStart(this)); refresh()
+        val matching = { if (Prefs.searchFuzzy(this)) 2 else if (Prefs.searchFromStart(this)) 0 else 1 }
+        val matchNames = arrayOf(str(R.string.starts_with), str(R.string.contains), str(R.string.fuzzy))
+        row(str(R.string.search_matching), { matchNames[matching()] }) {
+            MinimalDialog.singleChoice(this, title = str(R.string.search_matching),
+                items = arrayOf(matchNames[0].trim('[', ']'), matchNames[1].trim('[', ']'), str(R.string.fuzzy_explained)), checkedIndex = matching()) {
+                Prefs.setSearchMatching(this, fromStart = it == 0, fuzzy = it == 2); refresh()
+            }
+        }
+        shownWhen(toggle(str(R.string.auto_launch_a_fuzzy_match), { Prefs.autoLaunchFuzzy(this) }) { Prefs.setAutoLaunchFuzzy(this, it) }) {
+            Prefs.searchFuzzy(this) && Prefs.autoLaunchSingle(this)
         }
         toggle(str(R.string.keyword_replaces_app_name), { Prefs.keywordReplacesName(this) }) { Prefs.setKeywordReplacesName(this, it) }
         row(str(R.string.web_search), { "[${WebSearch.name(this) ?: str(R.string.ask_first_time)}]" }) { WebSearch.choose(this) { refresh() } }
@@ -345,6 +345,9 @@ class SettingsActivity : AppCompatActivity() {
     private fun addButtonRows() {
         toggle(str(R.string.show_all_apps_button), { Prefs.showAllAppsButton(this) }) { Prefs.setShowAllAppsButton(this, it) }
         row(str(R.string.show_settings_button), { if (Prefs.showSettingsButton(this)) str(R.string.on) else str(R.string.off) }) { toggleSettingsButton() }
+        shownWhen(toggle(str(R.string.hold_settings_for_phone_settings), { Prefs.longPressSettings(this) }) { Prefs.setLongPressSettings(this, it) }) {
+            Prefs.showSettingsButton(this)
+        }
 
         val styles = arrayOf("both", "icon", "text")
         val styleNames = arrayOf(str(R.string.icon_text), str(R.string.icon_only), str(R.string.text_only))
@@ -413,6 +416,7 @@ class SettingsActivity : AppCompatActivity() {
             items += customLabel
             actions += { Prefs.setFontStyle(this, "custom"); FontManager.clearCache(); refresh() }
         }
+        val icons = mapOf(items.size to R.drawable.ic_download, items.size + 1 to R.drawable.ic_add)
         items += "download font…"; actions += { showFontDownloads() }
         items += "import from file…"; actions += { fontPickerLauncher.launch("*/*") }
 
@@ -425,7 +429,7 @@ class SettingsActivity : AppCompatActivity() {
             Prefs.setFontSize(this, sizes[it]); refresh()
         }
         MinimalDialog.singleChoice(this, title = str(R.string.font), items = items.toTypedArray(), checkedIndex = checked,
-            toggle = bold, segmented = size) { actions[it]() }
+            toggle = bold, segmented = size, actionIcons = icons) { actions[it]() }
     }
 
     private fun setBuiltInFont(style: String) {
@@ -505,27 +509,15 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun isDefaultLauncher(): Boolean {
+        // Resolving "home" can answer with this app itself while another launcher is the default
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val roles = getSystemService(android.app.role.RoleManager::class.java)
+            if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME))
+                return roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+        }
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val ri = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
         return ri?.activityInfo?.packageName == packageName
-    }
-
-    /**
-     * Draws an icon centred on the middle of lowercase letters. ImageSpan centres on the whole line,
-     * ascent to descent, which leaves the icon sitting above text like "set".
-     */
-    private class CenteredIconSpan(private val icon: Drawable) : ReplacementSpan() {
-        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?) =
-            icon.bounds.width()
-
-        override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float,
-                          top: Int, y: Int, bottom: Int, paint: Paint) {
-            val xHeight = Rect().also { paint.getTextBounds("x", 0, 1, it) }.height()
-            canvas.save()
-            canvas.translate(x, y - xHeight / 2f - icon.bounds.height() / 2f)
-            icon.draw(canvas)
-            canvas.restore()
-        }
     }
 
     /**
@@ -614,7 +606,7 @@ class SettingsActivity : AppCompatActivity() {
         // and for the "actions in the main menu" page
         private val MOVED_TO_LAUNCHER = setOf("long_press", "hide_search", "colour_icons", "auto_launch")
         private val EXTENDED_ICONS = mapOf("menu_shortcuts" to R.drawable.ic_shortcut, "menu_app_info" to R.drawable.ic_info,
-            "menu_uninstall" to R.drawable.ic_uninstall, "menu_keyword" to R.drawable.ic_keyword, "menu_hide" to R.drawable.ic_eye_off,
+            "menu_uninstall" to R.drawable.ic_uninstall, "menu_keyword" to R.drawable.ic_keyword, "menu_folder" to R.drawable.ic_folder, "menu_hide" to R.drawable.ic_eye_off,
             "main_menu" to R.drawable.ic_extended)
         private const val EXTRA_PAGE = "page"
         // Each page's title, and its row on the main menu

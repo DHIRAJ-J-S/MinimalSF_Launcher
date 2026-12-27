@@ -118,7 +118,7 @@ object MinimalDialog {
             row(ctx, icons?.getOrNull(i), OPTION, label, OPTION, trailing?.getOrNull(i),
                 iconDrawables?.getOrNull(i)) { dialog.dismiss(); onSelect(i) }
         }))
-        show(dialog, root, 290)
+        show(dialog, root, 300)
     }
 
     /**
@@ -176,19 +176,23 @@ object MinimalDialog {
     /** A row of small buttons under a dialog's title for a related setting, e.g. font size in the font picker. */
     class Segmented(val label: String, val options: Array<String>, val selected: () -> Int, val onSelect: (Int) -> Unit)
 
-    /** Options list that marks the current value - used for every multi-value setting. */
+    /**
+     * Options list that marks the current value - used for every multi-value setting. Rows in [actionIcons]
+     * open something instead of being a value, so they get that icon and no radio button.
+     */
     fun singleChoice(ctx: Context, title: String, items: Array<String>, checkedIndex: Int,
-                     toggle: TitleToggle? = null, segmented: Segmented? = null, onSelect: (Int) -> Unit) {
+                     toggle: TitleToggle? = null, segmented: Segmented? = null,
+                     actionIcons: Map<Int, Int> = emptyMap(), onSelect: (Int) -> Unit) {
         val dialog = newDialog(ctx)
         val root = frame(ctx)
         root.addView(if (toggle == null) title(ctx, title) else titleWithToggle(ctx, title, toggle)); root.addView(divider(ctx))
         if (segmented != null) { root.addView(segmentedRow(ctx, segmented)); root.addView(divider(ctx)) }
         root.addView(list(ctx, items.mapIndexed { i, label ->
             val checked = i == checkedIndex
-            row(ctx, if (checked) R.drawable.ic_radio_on else R.drawable.ic_radio_off,
-                if (checked) Theme.fg else MUTED, label, if (checked) Theme.fg else OPTION) { dialog.dismiss(); onSelect(i) }
+            row(ctx, actionIcons[i] ?: if (checked) R.drawable.ic_radio_on else R.drawable.ic_radio_off,
+                if (i in actionIcons) OPTION else if (checked) Theme.fg else MUTED, label, if (checked) Theme.fg else OPTION) { dialog.dismiss(); onSelect(i) }
         }))
-        show(dialog, root, 290)
+        show(dialog, root, 300)
     }
 
     /**
@@ -260,7 +264,7 @@ object MinimalDialog {
         if (icon != null || drawable != null) addView(android.widget.ImageView(ctx).apply {
             if (drawable != null) setImageDrawable(drawable) else setImageResource(icon!!)
             imageTintList = ColorStateList.valueOf(iconTint)
-            layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18)).apply { marginEnd = dp(ctx, 16) }
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 18), dp(ctx, 18)).apply { marginEnd = dp(ctx, 20) }
         })
         addView(TextView(ctx).apply {
             text = label; setTextColor(labelColor); font(ctx, 13f)
@@ -295,15 +299,20 @@ object MinimalDialog {
         showValue(steps[currentIdx])
         root.addView(valueText)
 
-        val labelsRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(ctx, 20), 0, dp(ctx, 20), dp(ctx, 4))
+        // Each label is centred over the thumb's stop for it: the track runs between the seek bar's paddings
+        val labelsRow = android.widget.FrameLayout(ctx).apply {
+            setPadding(0, 0, 0, dp(ctx, 4))
+            addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+                val track = r - l - 2f * dp(ctx, 24)
+                for (i in 0 until childCount) getChildAt(i).let {
+                    it.translationX = dp(ctx, 24) + track * i / (steps.size - 1) - it.width / 2f - it.left
+                }
+            }
         }
         steps.forEach { v ->
             labelsRow.addView(TextView(ctx).apply {
-                text = "$v"; setTextColor(MUTED); font(ctx, 9f)
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text = "$v"; setTextColor(MUTED); font(ctx, 10f)
+                layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             })
         }
         root.addView(labelsRow)
@@ -330,13 +339,25 @@ object MinimalDialog {
     }
 
     // --- Scrollable app list dialog (recycled rows, same look as the home list) ---
-    fun appList(ctx: Context, title: String, apps: List<AppInfo>, onTap: (AppInfo) -> Unit) {
+    fun appList(ctx: Context, title: String, apps: List<AppInfo>, onTap: (AppInfo) -> Unit) =
+        appList(ctx, "$title (${apps.size})", apps, null, { dialog, app -> dialog.dismiss(); onTap(app) })
+
+    /** The same list for choosing several: starts with [picked], and hands over the choice on save. */
+    fun appPicker(ctx: Context, title: String, apps: List<AppInfo>, picked: Set<String>, onSave: (Set<String>) -> Unit) =
+        appList(ctx, title, apps, picked, { _, _ -> }, onSave)
+
+    private fun appList(ctx: Context, title: String, apps: List<AppInfo>, picked: Set<String>?, onTap: (Dialog, AppInfo) -> Unit,
+                        onSave: (Set<String>) -> Unit = {}) {
         val dialog = newDialog(ctx)
         val root = frame(ctx)
-        root.addView(title(ctx, "$title (${apps.size})"))
+        root.addView(title(ctx, title))
         root.addView(divider(ctx))
 
-        val adapter = AppAdapter(onClick = { app, _ -> dialog.dismiss(); onTap(app) })
+        lateinit var adapter: AppAdapter
+        adapter = AppAdapter(onClick = { app, _ ->
+            adapter.picked?.let { adapter.picked = if (app.key in it) it - app.key else it + app.key } ?: onTap(dialog, app)
+        })
+        adapter.picked = picked
         adapter.setTypeface(tf(ctx), 0.93f * FontManager.sizeMultiplier(ctx))
         val list = RecyclerView(ctx).apply {
             layoutManager = LinearLayoutManager(ctx)
@@ -360,7 +381,7 @@ object MinimalDialog {
                 imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 isSingleLine = true
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 4))
+                    setMargins(dp(ctx, 20), dp(ctx, 10), dp(ctx, 20), dp(ctx, 4))
                 }
                 addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -380,7 +401,8 @@ object MinimalDialog {
         root.addView(list)
 
         root.addView(divider(ctx))
-        root.addView(buttonRow(ctx, listOf("close" to { dialog.dismiss() })))
+        root.addView(buttonRow(ctx, if (picked == null) listOf("close" to { dialog.dismiss() })
+            else listOf("cancel" to { dialog.dismiss() }, "save" to { dialog.dismiss(); onSave(adapter.picked ?: picked) })))
         show(dialog, root, 300)
     }
 
@@ -407,7 +429,7 @@ object MinimalDialog {
             // Turning single line off would add the multi-line flag and make Enter insert a new line.
             isSingleLine = true; setHorizontallyScrolling(false); maxLines = 6
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 14))
+                setMargins(dp(ctx, 20), dp(ctx, 16), dp(ctx, 20), dp(ctx, 16))
             }
         }
         val submit = { dialog.dismiss(); onSubmit(input.text.toString().trim()) }
@@ -467,7 +489,7 @@ object MinimalDialog {
     private fun title(ctx: Context, t: String, subtitle: String? = null): View {
         val titleView = TextView(ctx).apply {
             text = t; setTextColor(TITLE); font(ctx, 14f)
-            setPadding(dp(ctx, 20), dp(ctx, 16), dp(ctx, 20), dp(ctx, if (subtitle == null) 12 else 2))
+            setPadding(dp(ctx, 20), dp(ctx, 14), dp(ctx, 20), dp(ctx, if (subtitle == null) 14 else 4))
         }
         if (subtitle == null) return titleView
         return LinearLayout(ctx).apply {
@@ -475,7 +497,7 @@ object MinimalDialog {
             addView(titleView)
             addView(TextView(ctx).apply {
                 text = subtitle; setTextColor(MUTED); font(ctx, 11f)
-                setPadding(dp(ctx, 20), 0, dp(ctx, 20), dp(ctx, 12))
+                setPadding(dp(ctx, 20), 0, dp(ctx, 20), dp(ctx, 14))
             })
         }
     }
@@ -487,7 +509,7 @@ object MinimalDialog {
             text = toggle.label; font(ctx, 12f); gravity = Gravity.CENTER
             setPadding(dp(ctx, 12), dp(ctx, 5), dp(ctx, 12), dp(ctx, 5))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { marginEnd = dp(ctx, 16) }
+                .apply { marginEnd = dp(ctx, 20) }
             isClickable = true; isFocusable = true
         }
         // Label is always bold (it previews what it does); on = white with a white outline, off = dim
@@ -514,7 +536,7 @@ object MinimalDialog {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
         setPadding(dp(ctx, 12), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { marginEnd = dp(ctx, 16) }
+            .apply { marginEnd = dp(ctx, 20) }
         val external = b.label.endsWith("↗")
         val text = b.label.removeSuffix("↗").trimEnd()
         addView(TextView(ctx).apply {
@@ -599,7 +621,7 @@ object MinimalDialog {
             chipRow.addView(chip)
         }
         paint()
-        return LabelledRow(ctx, label, chipRow, dp(ctx, 8)).apply { setPadding(dp(ctx, 20), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12)) }
+        return LabelledRow(ctx, label, chipRow, dp(ctx, 8)).apply { setPadding(dp(ctx, 20), dp(ctx, 12), dp(ctx, 20), dp(ctx, 12)) }
     }
 
     /**
@@ -669,7 +691,7 @@ object MinimalDialog {
         root.addView(divider(ctx))
         root.addView(buttonRow(ctx, listOf("done" to { dialog.dismiss() })))
         paint()
-        show(dialog, root, 290)
+        show(dialog, root, 300)
     }
 
     private fun divider(ctx: Context) = View(ctx).apply {

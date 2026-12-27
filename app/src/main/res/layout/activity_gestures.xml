@@ -9,11 +9,11 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingHorizontal="20dp" android:paddingVertical="16dp">
+            android:paddingHorizontal="20dp" android:paddingVertical="9dp">
             <TextView android:id="@+id/backBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/back" android:textColor="@color/grey_dim" android:textSize="13sp" android:fontFamily="monospace"
                 android:clickable="true" android:focusable="true" android:background="@drawable/ripple_borderless"
-                android:paddingVertical="8dp" android:paddingEnd="16dp" />
+                android:paddingVertical="15dp" android:paddingEnd="16dp" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="@string/gestures" android:textColor="@color/fg" android:textSize="16sp" android:fontFamily="monospace" />
         </LinearLayout>

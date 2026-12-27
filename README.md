@@ -34,6 +34,8 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 - Single match auto-launches after configurable delay
 - Press enter / go on the keyboard to open the top result
 - Results are numbered: type the number after your search to open that app, e.g. `w2` opens the 2nd result for `w`
+- Spaces and punctuation don't matter: `fdroid` finds F-Droid
+- Optional fuzzy search: `owa` finds Open in WhatsApp (settings → search & keyboard → search matching)
 - Results ranked: name prefix → keyword → word start → anywhere
 - Custom keywords per app (long press → set keyword), e.g. `wa` → WhatsApp
 - Optional: an app's keyword replaces its name in search (settings → search & keyboard, off by default)
@@ -42,12 +44,19 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 ### 🚀 Auto-Launch
 - When only one app matches your search, it opens automatically
 - Adjustable delay (Default: 100ms)
+- With fuzzy search, a match can open by itself too, from 3 letters on (off by default)
+
+### `/` Commands
+- `/name` finds an app without opening it, for when you want to long press it
+- `/i name` app info, `/d name` uninstall, `/k name` set a keyword
+- Nothing happens until you press Enter or tap an app
 
 ### 📱 All Apps
 - Tap "all apps" to browse every installed app, as a list, a list of names only (no icons), or a grid of 2-7 columns
+- **Folders:** long press an app → add to folder. Folders sit at the top and open in place; long press one to add apps, rename or delete it
 - Optional A-Z strip on the right: touch or drag a letter to jump there (settings, off by default)
 - Work profile and dual apps are included, labelled `· work` and `· dual`
-- Long press any app for its shortcuts, package name, version, app info, uninstall, keyword, or hide from search (plus **extended…** with the plugin below)
+- Long press any app for its shortcuts, package name, version, app info, uninstall, keyword, folder, or hide from search (plus **extended…** with the plugin below)
 - Hidden apps stay in all apps, dimmed
 
 ### 🎵 Now Playing Music Bar
@@ -93,6 +102,7 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 - Hide the clock, date, screen time, now playing bar or todo list
 - Optional RAM use in the top corner, e.g. `ram 3988/5388mb` (off by default)
 - Bottom buttons as icon + text, icon only or text only, or hide them
+- Hold the settings button to open the phone's settings (can be turned off)
 - With the settings button hidden, "MinimalSF settings" appears in all apps and search
 
 ### 🎨 Custom UI
@@ -106,18 +116,27 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 | Menu | Options |
 |---|---|
 | 🏠 Default launcher | Shows ✓ when set; opens Android's home app settings |
-| ⌨️ Search & keyboard | Auto-launch delay (0–600ms), matching (starts with / contains), auto-launch a single match on/off, keyword replaces app name, web search engine, saved shortcuts, open keyboard on home, floating keyboard side (landscape) |
+| ⌨️ Search & keyboard | Auto-launch delay (0–600ms), matching (starts with / contains / fuzzy), auto-launch a single match on/off, keyword replaces app name, web search engine, saved shortcuts, open keyboard on home, floating keyboard side (landscape) |
 | 🎨 Look | Theme (dark / light / follow the phone), font (monospace / clean / phone default / Google Fonts / import .ttf/.otf, bold, size), coloured app icons, hide status bar, wallpaper and its dim |
 | 🖥️ Home screen | Show clock / date / RAM / screen time / now playing bar / todo, clock format and size, search bar position, hide the empty search bar, bottom buttons and their style |
 | 📱 All apps | List, list without icons, or grid with 2–7 columns; A-Z strip on the right (off by default) |
 | 👆 Gestures | Double tap, long press and four swipes, each with its own action |
 | ☰ Long press menu | Turn each entry on or off |
-| 💾 Backup/restore settings | Export settings, gestures, keywords, hidden apps, saved shortcuts and activities to a JSON file, or import one |
+| 💾 Backup/restore settings | Export settings, gestures, keywords, folders, hidden apps, saved shortcuts and activities to a JSON file, or import one |
 | 🧩 Extended menu | With the MinimalSF Extended plugin: apps' built-in shortcuts in search (otherwise "want more features?") |
 
 ---
 
-## 🆕 What's new in 1.3.5
+## 🆕 What's new in 1.3.6
+
+- **Folders in all apps**, in the list and the grid ([#25](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/issues/25))
+- **`/` commands:** find an app without opening it, or go straight to app info, uninstall or its keyword ([#27](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/issues/27))
+- **Fuzzy search** as a third way of matching ([#28](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/issues/28)), and search no longer minds spaces and punctuation
+- **Hold the settings button** to open the phone's settings
+- **Tidier look:** things line up on the home screen, menus and settings share one spacing, and the light theme is easier to read over dark wallpapers
+- **Fixes:** the play / pause icon stays put while you skip songs, and tapping an empty player opens it
+
+## What was new in 1.3.5
 
 - **Web search:** type `?` and a search or a web address; pick DuckDuckGo, Google, Bing, Brave or your own engine
 - **Completed tasks** move out of the todo list, and the section folds away with a tap
@@ -126,14 +145,6 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 - **Search ignores accents:** "e" finds "é"
 - **Rename shortcuts** while saving them, see their own icons, and add any activity to all apps with MinimalSF Extended 1.2.2
 - **Light theme** with much less white over the wallpaper, clearer hints in the dark one
-
-## What was new in 1.3.4
-
-- **Light theme:** dark (default), light, or follow the phone, in settings → look ([#14](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/issues/14))
-- **Built in, no plugin needed:** coloured app icons, hiding the empty search bar and auto-launch on / off, plus a **long press menu** page to pick what it shows
-- **Tidier settings:** look, home screen, search & keyboard and all apps pages
-- **am / pm** in lower or upper case, a **Digital Wellbeing** button in the screen time list, and the home tip can be closed
-- Ready for translations
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list.
 

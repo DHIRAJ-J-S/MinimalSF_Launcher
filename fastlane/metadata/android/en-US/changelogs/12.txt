@@ -1,0 +1,7 @@
+- Folders in all apps: long press an app > add to folder
+- Type /name to find an app without opening it; /i app info, /d uninstall, /k keyword
+- Fuzzy search: "owa" finds Open in WhatsApp (settings > search & keyboard)
+- Search ignores spaces and punctuation
+- Hold the settings button for the phone's settings
+- Tidier home screen, menus and settings; light theme easier to read over dark wallpapers
+- Fixed: play/pause icon flipping on skip, the default launcher check

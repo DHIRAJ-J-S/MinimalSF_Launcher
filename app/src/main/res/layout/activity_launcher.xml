@@ -28,7 +28,7 @@
             android:clickable="true" android:focusable="true" android:singleLine="true" android:text="00:00" />
         <!-- Optional (settings > home screen > show ram); sits above the clock's top margin -->
         <TextView android:id="@+id/ramText" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_gravity="end|top" android:paddingEnd="16dp" android:paddingTop="8dp"
+            android:layout_gravity="end|top" android:paddingEnd="20dp" android:paddingTop="8dp"
             android:textColor="@color/grey_faint" android:textSize="11sp" android:fontFamily="monospace"
             android:visibility="gone" />
     </FrameLayout>
@@ -72,7 +72,7 @@
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/appList"
             android:layout_width="match_parent" android:layout_height="match_parent"
-            android:paddingHorizontal="20dp" android:paddingTop="4dp" android:clipToPadding="false" android:scrollbars="none"
+            android:paddingHorizontal="16dp" android:paddingTop="4dp" android:clipToPadding="false" android:scrollbars="none"
             android:overScrollMode="never" />
         <!-- All apps only: A-Z jump strip over the list's right padding -->
         <com.minimal.launcher.AlphabetScrubber android:id="@+id/alphabetScrubber"
@@ -132,13 +132,13 @@
     <LinearLayout android:id="@+id/musicTipView"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingHorizontal="20dp" android:paddingVertical="6dp"
+        android:paddingStart="20dp" android:paddingEnd="10dp" android:paddingVertical="6dp"
         android:background="@color/search_bg" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="«" android:textColor="@color/grey_faint" android:textSize="12sp" android:fontFamily="monospace" />
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:gravity="center" android:text="@string/swipe_to_skip_tap_to"
-            android:textColor="@color/grey_faint" android:textSize="10sp" android:fontFamily="monospace" />
+            android:textColor="@color/grey_faint" android:textSize="11sp" android:fontFamily="monospace" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="»" android:textColor="@color/grey_faint" android:textSize="12sp" android:fontFamily="monospace" />
         <ImageView android:id="@+id/musicTipClose" android:layout_width="32dp" android:layout_height="32dp"
@@ -196,11 +196,11 @@
         </LinearLayout>
         <com.minimal.launcher.MaxHeightRecyclerView android:id="@+id/todoList"
             android:layout_width="match_parent" android:layout_height="wrap_content" android:maxHeight="140dp"
-            android:paddingHorizontal="20dp" android:clipToPadding="false" android:scrollbars="none"
+            android:paddingStart="13dp" android:paddingEnd="8dp" android:clipToPadding="false" android:scrollbars="none"
             android:overScrollMode="never" />
         <LinearLayout android:id="@+id/todoInputRow" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="20dp" android:paddingEnd="12dp" android:paddingVertical="6dp">
+            android:paddingStart="20dp" android:paddingEnd="6dp" android:paddingVertical="6dp">
             <EditText android:id="@+id/todoInput" android:layout_width="0dp" android:layout_height="36dp"
                 android:layout_weight="1" android:background="@drawable/todo_input_bg" android:hint="@string/add_task"
                 android:textColorHint="@color/grey_mid" android:textColor="@color/fg" android:textSize="12sp"
@@ -223,7 +223,7 @@
         <TextView android:id="@+id/allAppsBtn" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:text="@string/all_apps" android:textColor="@color/grey_text"
             android:textSize="13sp" android:fontFamily="monospace" android:letterSpacing="0.04"
-            android:paddingVertical="12dp" android:paddingHorizontal="12dp"
+            android:paddingVertical="12dp" android:paddingStart="12dp" android:singleLine="true"
             android:gravity="center_vertical" android:drawablePadding="8dp"
             android:background="@drawable/ripple_item"
             android:clickable="true" android:focusable="true" />

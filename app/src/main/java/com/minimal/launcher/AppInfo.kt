@@ -24,5 +24,6 @@ data class AppInfo(
 ) {
     // As search compares it, worked out once so search doesn't allocate per keystroke
     val searchLabel: String = SearchText.fold(matchLabel)
+    val compactLabel: String = SearchText.compact(searchLabel)
     val isShortcut get() = shortcutId != null
 }

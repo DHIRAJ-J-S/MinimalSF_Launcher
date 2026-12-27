@@ -53,18 +53,18 @@ class GesturesActivity : AppCompatActivity() {
         AppRepository.init(this)
 
         val rows = findViewById<LinearLayout>(R.id.gestureRows)
-        Prefs.Gesture.values().forEachIndexed { i, g ->
-            if (i > 0) rows.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density).toInt().coerceAtLeast(1)).apply {
-                    val m = (20 * resources.displayMetrics.density).toInt(); marginStart = m; marginEnd = m
-                }
-                setBackgroundColor(getColor(R.color.grey_border))
-            })
+        Prefs.Gesture.values().forEach { g ->
             val row = LayoutInflater.from(this).inflate(R.layout.item_setting_row, rows, false)
             row.findViewById<TextView>(R.id.rowLabel).text = g.title
             stateViews[g] = row.findViewById(R.id.rowState)
             row.setOnClickListener { pickAction(g) }
             rows.addView(row)
+            rows.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density).toInt().coerceAtLeast(1)).apply {
+                    val m = (20 * resources.displayMetrics.density).toInt(); marginStart = m; marginEnd = m
+                }
+                setBackgroundColor(getColor(R.color.grey_border))
+            })
         }
     }
 

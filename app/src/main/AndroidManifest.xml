@@ -7,11 +7,11 @@
     <!-- MinimalSF Extended (optional plugin): only apps signed with the same key get this. Declared
          here as well as in the plugin, so it's granted whichever app is installed first. -->
     <permission
-        android:name="io.github.dhiraj_j_s.minimalsf.permission.EXTENDED"
+        android:name="${extendedPermission}"
         android:protectionLevel="signature"
         android:label="use MinimalSF Extended"
         android:description="@string/extended_permission_desc" />
-    <uses-permission android:name="io.github.dhiraj_j_s.minimalsf.permission.EXTENDED" />
+    <uses-permission android:name="${extendedPermission}" />
 
     <queries>
         <!-- The optional MinimalSF Extended plugin -->
@@ -48,7 +48,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="MinimalSF"
+        android:label="${appLabel}"
         android:supportsRtl="false"
         android:theme="@style/LauncherTheme">
 
@@ -94,7 +94,7 @@
             android:theme="@style/LauncherTheme.Transparent"
             android:excludeFromRecents="true"
             android:taskAffinity=""
-            android:permission="io.github.dhiraj_j_s.minimalsf.permission.EXTENDED"
+            android:permission="${extendedPermission}"
             android:exported="true" />
 
         <activity

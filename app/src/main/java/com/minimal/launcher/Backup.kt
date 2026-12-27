@@ -20,9 +20,9 @@ object Backup {
 
     private val BOOLS = listOf("show_music", "music_only_playing", "use_24h", "search_bottom", "show_clock", "show_date",
         "show_ram", "hide_status_bar", "colour_icons", "hide_empty_search", "auto_launch_single", "show_wallpaper",
-        "wallpaper_gradient", "show_todo", "todo_folded", "show_all_apps_button", "show_settings_button", "auto_keyboard",
+        "wallpaper_gradient", "show_todo", "todo_folded", "show_all_apps_button", "show_settings_button", "long_press_settings", "auto_keyboard",
         "all_apps_grid", "show_app_icons", "show_alphabet_scrubber", "floating_keyboard_left", "font_bold",
-        "show_screen_time", "search_from_start", "keyword_replaces_name") + Prefs.MENU_ENTRIES.map { "show_${it.first}" }
+        "show_screen_time", "search_from_start", "search_fuzzy", "auto_launch_fuzzy", "keyword_replaces_name") + Prefs.MENU_ENTRIES.map { "show_${it.first}" }
 
     private val LONGS = mapOf("auto_delay" to 0L..600L, "wallpaper_dim" to Prefs.MIN_DIM..90L)
     private val INTS = mapOf("all_apps_grid_columns" to Prefs.MIN_GRID_COLUMNS..Prefs.MAX_GRID_COLUMNS)
@@ -33,8 +33,8 @@ object Backup {
         "font_style" to listOf("mono", "clean", "system", "custom"), "font_size" to SIZES, "clock_size" to SIZES,
         "web_search" to WebSearch.Engine.values().map { it.id })
 
-    // Free text: gestures, keywords (JSON), saved shortcuts and activities. Whatever reads them copes with bad entries.
-    private val TEXTS = Prefs.Gesture.values().map { it.key } + listOf("app_keywords", "pinned_shortcuts", "saved_activities", "web_search_url")
+    // Free text: gestures, keywords and folders (JSON), saved shortcuts and activities. Whatever reads them copes with bad entries.
+    private val TEXTS = Prefs.Gesture.values().map { it.key } + listOf("app_keywords", "pinned_shortcuts", "saved_activities", "web_search_url", "folders")
     private const val HIDDEN = "hidden_apps"
 
     fun export(c: Context): String {

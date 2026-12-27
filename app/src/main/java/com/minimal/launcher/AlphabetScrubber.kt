@@ -29,16 +29,17 @@ class AlphabetScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         textAlign = Paint.Align.CENTER
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics)
     }
-    private val idle get() = if (Theme.light) Color.parseColor("#FF707070") else Color.parseColor("#FF808080")
+    private val idle get() = AppAdapter.lift(if (Theme.light) Color.parseColor("#FF707070") else Color.parseColor("#FF808080"))
 
     init { contentDescription = "jump to letter" }
 
     fun setTypeface(tf: Typeface) { paint.typeface = tf; invalidate() }
 
-    /** [labels] in list order; a section starts wherever the first letter changes. Digits and symbols share "#". */
-    fun setLabels(labels: List<String>) {
+    /** [labels] in list order, null for rows to skip (folders); a section starts wherever the first letter changes. Digits and symbols share "#". */
+    fun setLabels(labels: List<String?>) {
         val l = mutableListOf<Char>(); val p = mutableListOf<Int>()
         labels.forEachIndexed { i, label ->
+            if (label == null) return@forEachIndexed
             val c = SearchText.fold(label.take(1)).firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' } ?: '#'
             if (c !in l) { l += c; p += i }
         }
@@ -50,6 +51,9 @@ class AlphabetScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeS
 
     override fun onDraw(canvas: Canvas) {
         if (letters.isEmpty()) return
+        // Readable over the wallpaper, like the names in the list
+        if (AppAdapter.textShadow) paint.setShadowLayer(resources.displayMetrics.density * 3f, 0f, 0f, if (Theme.light) Color.WHITE else Color.BLACK)
+        else paint.clearShadowLayer()
         val step = rowHeight()
         val top = (height - step * letters.size) / 2f
         letters.forEachIndexed { i, c ->

@@ -22,7 +22,7 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingHorizontal="20dp"
-        android:paddingVertical="16dp">
+        android:paddingVertical="9dp">
 
         <TextView
             android:id="@+id/backBtn"
@@ -35,7 +35,7 @@
             android:clickable="true"
             android:focusable="true"
             android:background="@drawable/ripple_borderless"
-            android:paddingVertical="8dp"
+            android:paddingVertical="15dp"
             android:paddingEnd="16dp" />
 
         <TextView

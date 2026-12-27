@@ -27,6 +27,17 @@
         android:singleLine="true"
         android:ellipsize="end" />
 
+    <!-- A folder's number of apps, or a short note -->
+    <TextView
+        android:id="@+id/appSide"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:textColor="@color/grey_mid"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:visibility="gone" />
+
     <!-- Shortcut number while searching: type it after the search text to open this app -->
     <TextView
         android:id="@+id/appBadge"

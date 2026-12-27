@@ -138,7 +138,7 @@ object KeywordPrompt {
         val current = Prefs.getKeywords(a)[key] ?: ""
         MinimalDialog.textInput(a,
             title = "keyword for $name",
-            hint = "e.g. wa for whatsapp (empty = remove)",
+            hint = "e.g. wa (empty = remove)",
             prefill = current,
             onSubmit = { keyword ->
                 val owner = if (keyword.isEmpty()) null else Prefs.keywordOwner(a, keyword, key)
