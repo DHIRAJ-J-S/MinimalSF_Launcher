@@ -7,7 +7,7 @@ A lightweight, black & white Android home launcher built purely for speed. Type 
 
 🌐 **Website:** [dhiraj-j-s.github.io/MinimalSF_Launcher](https://dhiraj-j-s.github.io/MinimalSF_Launcher/), try the type-to-launch demo right in your browser.
 
-https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
+https://github.com/user-attachments/assets/b6b14d9a-5936-48ed-b69c-a001f10376c8
 
 <a href="https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="54"></a>
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/DHIRAJ-J-S/MinimalSF_Launcher"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54"></a>
@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/63c2fac5-67a9-4997-858d-60da1021822d
 [![Downloads](https://img.shields.io/github/downloads/DHIRAJ-J-S/MinimalSF_Launcher/total?label=downloads)](https://github.com/DHIRAJ-J-S/MinimalSF_Launcher/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
-[![VirusTotal: v1.3.5, 0 detections](https://img.shields.io/badge/VirusTotal-v1.3.5%20%C2%B7%200%20detections-brightgreen?logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/d95fc58ef697524c5e4a4bb51e269efb09251050e5f3700c64253b662986ae1f/detection)
+[![VirusTotal: v1.3.6, 0 detections](https://img.shields.io/badge/VirusTotal-v1.3.6%20%C2%B7%200%20detections-brightgreen?logo=virustotal&logoColor=white)](https://www.virustotal.com/gui/file/c4c27369737793a1ce8ba8e87ebf2d07ce2ba913208809e61d93b1140a354268/detection)
 
 ⭐ **Like MinimalSF? Star the repo** - it helps more people find it.
 
@@ -174,7 +174,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 - 🚫 **Zero location** - no GPS or location access
 - 💾 All data stored locally on device in SharedPreferences
 - 🔓 Full source code available for audit
-- 🧪 Release APKs scanned on [VirusTotal](https://www.virustotal.com/gui/file/d95fc58ef697524c5e4a4bb51e269efb09251050e5f3700c64253b662986ae1f/detection): 0 detections (v1.3.5)
+- 🧪 Release APKs scanned on [VirusTotal](https://www.virustotal.com/gui/file/c4c27369737793a1ce8ba8e87ebf2d07ce2ba913208809e61d93b1140a354268/detection): 0 detections (v1.3.6)
 
 ---
 
